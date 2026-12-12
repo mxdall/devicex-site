@@ -6,6 +6,7 @@
 <title>Device X Web</title>
 <meta name="description" content="Text between two devices anywhere. No install. Messages are encrypted in your browser and carried by free public relays.">
 <meta name="theme-color" content="#faf9f7">
+<link rel="icon" href="data:,">
 <style>
   :root {
     --bg: #faf9f7;
@@ -87,9 +88,9 @@
   .btn.wide { width: 100%; margin-top: 12px; }
   .btn.small { padding: 8px 12px; font-size: 13px; border-radius: 10px; }
   .link-field {
-    width: 100%; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink);
+    width: 100%; font: 16px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink);
     background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
-    margin-bottom: 12px; word-break: break-all;
+    margin-bottom: 12px; word-break: break-all; resize: none; display: block;
   }
   .note { font-size: 13px; color: var(--muted); margin: 10px 0 0; min-height: 18px; }
   .chat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
@@ -100,7 +101,7 @@
   .dot.bad { background: var(--bad); }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
   .log {
-    height: 46vh; min-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    height: 46vh; height: 46dvh; min-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
     padding: 6px 2px 10px; scroll-behavior: smooth;
   }
   .msg {
@@ -155,7 +156,7 @@
   <section id="screen-created" class="card hidden">
     <h2>Invite link ready</h2>
     <p class="muted">Send this to the other device. Whoever has the link can join this chat, so share it with them only.</p>
-    <input id="invite-link" class="link-field" readonly aria-label="Invite link">
+    <textarea id="invite-link" class="link-field" rows="4" readonly aria-label="Invite link"></textarea>
     <div class="row">
       <button id="btn-copy" class="btn primary" type="button">Copy link</button>
       <a id="btn-share" class="btn" href="#" target="_blank" rel="noopener">Send on WhatsApp</a>
