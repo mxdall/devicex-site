@@ -1,219 +1,385 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="void">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Device X Web</title>
-<meta name="description" content="Text between two devices anywhere. No install. Messages are encrypted in your browser and carried by free public relays.">
-<meta name="theme-color" content="#faf9f7">
+<title>Device X</title>
+<meta name="description" content="A private channel between two devices. Text, photos, voice, calls. Encrypted in the browser, carried by free public relays.">
+<meta name="theme-color" content="#06070a">
 <link rel="icon" href="data:,">
 <style>
   :root {
-    --bg: #faf9f7;
-    --card: #ffffff;
-    --ink: #14161a;
-    --muted: #6b6f76;
-    --line: #e6e3dd;
-    --accent: #14161a;
-    --accent-ink: #ffffff;
-    --mine: #14161a;
-    --mine-ink: #ffffff;
-    --theirs: #f1efea;
-    --theirs-ink: #14161a;
-    --ok: #1f9d63;
-    --warn: #c9822a;
-    --bad: #c0392b;
-    --radius: 16px;
+    --bg: #06070a;
+    --panel: rgba(255,255,255,.028);
+    --panel-solid: #0b0d11;
+    --ink: #e6f2ee;
+    --dim: #6d7c79;
+    --line: #1d2528;
+    --line-soft: #141a1d;
+    --accent: #7cf7c4;
+    --accent-soft: rgba(124,247,196,.12);
+    --accent-line: rgba(124,247,196,.34);
+    --peer: #b98cff;
+    --peer-soft: rgba(185,140,255,.10);
+    --peer-line: rgba(185,140,255,.30);
+    --warn: #ffcf6b;
+    --bad: #ff6b6b;
+    --glow: rgba(124,247,196,.10);
+    --radius: 3px;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   }
-  html[data-theme="dark"] {
-    --bg: #0e0f11;
-    --card: #16181c;
-    --ink: #f2f2f0;
-    --muted: #9aa0a8;
-    --line: #262a30;
-    --accent: #f2f2f0;
-    --accent-ink: #14161a;
-    --mine: #f2f2f0;
-    --mine-ink: #14161a;
-    --theirs: #23262b;
-    --theirs-ink: #f2f2f0;
-    --ok: #3ddc91;
-    --warn: #e0a24a;
-    --bad: #ff6b5e;
+  html[data-theme="paper"] {
+    --bg: #f2f0e9;
+    --panel: rgba(255,255,255,.72);
+    --panel-solid: #ffffff;
+    --ink: #101413;
+    --dim: #6a6f6c;
+    --line: #d8d4c9;
+    --line-soft: #e6e2d8;
+    --accent: #0b6f52;
+    --accent-soft: rgba(11,111,82,.09);
+    --accent-line: rgba(11,111,82,.32);
+    --peer: #5b32b8;
+    --peer-soft: rgba(91,50,184,.08);
+    --peer-line: rgba(91,50,184,.28);
+    --warn: #9a6b12;
+    --bad: #b23a2f;
+    --glow: rgba(11,111,82,.07);
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; padding: 0; }
+  html { background: var(--bg); }
   body {
+    min-height: 100dvh;
     background: var(--bg);
     color: var(--ink);
-    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font: 15px/1.55 var(--mono);
+    letter-spacing: .01em;
     -webkit-font-smoothing: antialiased;
-    transition: background-color .28s ease, color .28s ease;
-    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 8px);
+    transition: background-color .35s ease, color .35s ease;
+    overflow-x: hidden;
   }
-  .app { max-width: 560px; margin: 0 auto; padding: 20px 16px 40px; }
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-  .brand { display: flex; align-items: center; gap: 12px; }
-  .mark {
-    width: 38px; height: 38px; border-radius: 11px; background: var(--ink); color: var(--bg);
-    display: grid; place-items: center; font-weight: 700; font-size: 13px; letter-spacing: .5px;
+  body::before {
+    content: ""; position: fixed; inset: -20% -20% auto -20%; height: 120vh; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(48% 34% at 50% 0%, var(--glow), transparent 70%),
+      radial-gradient(38% 28% at 88% 12%, rgba(185,140,255,.07), transparent 72%);
   }
-  h1 { font-size: 19px; margin: 0; letter-spacing: -.2px; }
-  .sub { margin: 1px 0 0; font-size: 13px; color: var(--muted); }
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .35;
+    background: repeating-linear-gradient(to bottom, rgba(255,255,255,.035) 0 1px, transparent 1px 3px);
+    mix-blend-mode: overlay;
+  }
+  html[data-theme="paper"] body::after { opacity: .18; background: repeating-linear-gradient(to bottom, rgba(0,0,0,.05) 0 1px, transparent 1px 4px); }
+  .shell { position: relative; z-index: 1; max-width: 560px; margin: 0 auto; padding: 18px 16px 44px; }
+
+  /* header */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 6px 2px 20px; }
+  .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+  .glyph {
+    width: 34px; height: 34px; display: grid; place-items: center; flex: none;
+    border: 1px solid var(--accent-line); color: var(--accent); font-size: 15px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.4), inset 0 0 18px var(--accent-soft);
+    animation: breathe 4.5s ease-in-out infinite;
+  }
+  @keyframes breathe { 0%,100% { box-shadow: 0 0 0 1px rgba(0,0,0,.4), inset 0 0 14px var(--accent-soft); } 50% { box-shadow: 0 0 0 1px rgba(0,0,0,.4), inset 0 0 26px var(--accent-soft), 0 0 14px var(--accent-soft); } }
+  .word { min-width: 0; }
+  h1 { font-size: 13px; margin: 0; letter-spacing: .42em; text-transform: uppercase; font-weight: 600; color: var(--ink); }
+  .sub { margin: 3px 0 0; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
   .theme {
-    width: 52px; height: 30px; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
-    position: relative; cursor: pointer; padding: 0; transition: background-color .28s ease, border-color .28s ease;
+    flex: none; width: 30px; height: 30px; border: 1px solid var(--line); background: transparent; color: var(--dim);
+    cursor: pointer; display: grid; place-items: center; font-size: 12px; border-radius: 2px;
+    transition: color .2s, border-color .2s;
   }
-  .theme .knob {
-    position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
-    background: var(--ink); transition: transform .3s cubic-bezier(.34,1.4,.64,1), background-color .28s ease;
+  .theme:hover { color: var(--accent); border-color: var(--accent-line); }
+  .theme:active { transform: scale(.94); }
+  .theme .half { width: 12px; height: 12px; border-radius: 50%; border: 1px solid currentColor; background: linear-gradient(90deg, currentColor 0 50%, transparent 50% 100%); display: block; }
+
+  /* panels */
+  .panel {
+    border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius);
+    padding: 18px 16px; margin-bottom: 12px; position: relative;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    animation: enter .35s cubic-bezier(.2,.8,.2,1);
   }
-  html[data-theme="dark"] .theme .knob { transform: translateX(22px); }
-  .card {
-    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
-    padding: 18px; margin-bottom: 14px; transition: background-color .28s ease, border-color .28s ease;
+  @keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .panel::before {
+    content: ""; position: absolute; top: -1px; left: 14px; right: 14px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent-line), transparent); opacity: .8;
   }
-  h2 { font-size: 17px; margin: 0 0 6px; letter-spacing: -.2px; }
-  .muted { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .tag { font-size: 10px; letter-spacing: .28em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+  h2 { font-size: 15px; margin: 0 0 8px; letter-spacing: .02em; font-weight: 600; }
+  .muted { color: var(--dim); font-size: 12.5px; margin: 0 0 16px; line-height: 1.65; }
+  .muted b { color: var(--ink); font-weight: 600; }
+
+  /* buttons */
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .btn {
-    appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--ink);
-    border-radius: 12px; padding: 12px 16px; font-size: 15px; font-weight: 600; cursor: pointer;
-    text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    transition: transform .12s ease, background-color .18s ease, border-color .18s ease, opacity .18s ease;
-    -webkit-tap-highlight-color: transparent;
+    appearance: none; border: 1px solid var(--line); background: transparent; color: var(--ink);
+    padding: 12px 15px; font: 600 11px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase;
+    cursor: pointer; border-radius: 2px; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    transition: border-color .18s, color .18s, background-color .18s, box-shadow .18s, transform .1s;
   }
-  .btn:active { transform: scale(.97); }
-  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn:hover { border-color: var(--accent-line); color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft), 0 0 18px -6px var(--accent); }
+  .btn:active { transform: translateY(1px) scale(.995); box-shadow: inset 0 2px 8px rgba(0,0,0,.35); }
+  .btn:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .btn.primary { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+  .btn.primary:hover { background: rgba(124,247,196,.18); }
   .btn.wide { width: 100%; margin-top: 12px; }
-  .btn.small { padding: 8px 12px; font-size: 13px; border-radius: 10px; }
-  .link-field {
-    width: 100%; font: 16px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink);
-    background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
-    margin-bottom: 12px; word-break: break-all; resize: none; display: block;
+  .btn.small { padding: 9px 11px; font-size: 10px; letter-spacing: .14em; }
+  .btn.ghost { color: var(--dim); }
+  .btn.danger { border-color: rgba(255,107,107,.4); color: var(--bad); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .icon { font-size: 13px; line-height: 1; }
+</style>
+<style>
+  /* invite + inputs */
+  .code {
+    width: 100%; font: 13px/1.7 var(--mono); letter-spacing: .02em; color: var(--accent);
+    background: rgba(0,0,0,.35); border: 1px solid var(--accent-line); border-radius: 2px;
+    padding: 12px; margin: 0 0 10px; word-break: break-all; resize: none; display: block;
+    box-shadow: inset 0 0 22px rgba(124,247,196,.06);
   }
-  .note { font-size: 13px; color: var(--muted); margin: 10px 0 0; min-height: 18px; }
-  .chat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-  .chat-head h2 { margin: 0; }
-  .status { margin: 0; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); transition: background-color .3s ease; }
-  .dot.live { background: var(--ok); animation: pulse 2s infinite; }
+  html[data-theme="paper"] .code { background: rgba(11,111,82,.05); }
+  .code:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
+  .note { font-size: 11.5px; color: var(--dim); margin: 10px 0 0; min-height: 16px; letter-spacing: .02em; }
+  .note.ok { color: var(--accent); }
+  .note.bad { color: var(--bad); }
+
+  /* chat */
+  .chat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .chat-head h2 { margin: 0; font-size: 12px; letter-spacing: .26em; text-transform: uppercase; }
+  .status { margin: 0; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); display: flex; align-items: center; gap: 7px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); flex: none; transition: background-color .3s, box-shadow .3s; }
+  .dot.live { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse 2.2s infinite; }
   .dot.bad { background: var(--bad); }
-  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+  .callbar { display: flex; gap: 6px; }
+  .cbtn {
+    height: 30px; padding: 0 9px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line);
+    background: transparent; color: var(--dim); cursor: pointer; border-radius: 2px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+    transition: color .18s, border-color .18s, box-shadow .18s;
+  }
+  .cbtn:hover { color: var(--accent); border-color: var(--accent-line); box-shadow: 0 0 14px -6px var(--accent); }
+  .cbtn:active { transform: scale(.94); }
   .log {
-    height: 46vh; height: 46dvh; min-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
-    padding: 6px 2px 10px; scroll-behavior: smooth;
+    height: 52vh; height: 52dvh; min-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 9px;
+    padding: 4px 2px 12px; scroll-behavior: smooth; -webkit-overflow-scrolling: touch;
+    border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); margin: 0 0 12px;
   }
-  .msg {
-    max-width: 82%; padding: 9px 12px; border-radius: 15px; font-size: 15px; line-height: 1.4;
+  .log::-webkit-scrollbar { width: 3px; }
+  .log::-webkit-scrollbar-thumb { background: var(--line); }
+  .msg { max-width: 84%; font-size: 14px; line-height: 1.5; animation: rise .22s cubic-bezier(.2,.8,.2,1); }
+  @keyframes rise { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+  .msg .body {
+    padding: 9px 12px; border: 1px solid var(--line); border-radius: 2px; background: var(--panel-solid);
     word-wrap: break-word; overflow-wrap: anywhere; white-space: pre-wrap;
-    animation: rise .18s ease-out;
   }
-  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  .msg.me { align-self: flex-end; background: var(--mine); color: var(--mine-ink); border-bottom-right-radius: 5px; }
-  .msg.them { align-self: flex-start; background: var(--theirs); color: var(--theirs-ink); border-bottom-left-radius: 5px; }
-  .msg.sys { align-self: center; background: none; color: var(--muted); font-size: 12.5px; padding: 2px; }
-  .stamp { display: block; font-size: 11px; opacity: .6; margin-top: 3px; }
-  .composer { display: flex; gap: 8px; }
-  .composer input {
-    flex: 1; min-width: 0; font-size: 16px; padding: 12px 14px; border-radius: 12px;
-    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  .msg.me { align-self: flex-end; }
+  .msg.me .body { border-color: var(--accent-line); background: var(--accent-soft); }
+  .msg.them { align-self: flex-start; }
+  .msg.them .body { border-color: var(--peer-line); background: var(--peer-soft); }
+  .msg.sys { align-self: center; max-width: 92%; text-align: center; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); padding: 3px 0; }
+  .stamp { display: block; font-size: 9.5px; letter-spacing: .12em; color: var(--dim); margin-top: 5px; text-transform: uppercase; }
+  .msg .body.img { padding: 4px; }
+  .shot { display: block; max-width: 100%; width: 100%; border-radius: 1px; cursor: zoom-in; }
+  .prog { height: 2px; background: var(--line); margin-top: 6px; overflow: hidden; }
+  .prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .voice { display: flex; align-items: center; gap: 10px; min-width: 180px; }
+  .vplay { width: 30px; height: 30px; flex: none; border: 1px solid var(--accent-line); background: transparent; color: var(--accent); border-radius: 50%; cursor: pointer; display: grid; place-items: center; font-size: 11px; }
+  .vplay:active { transform: scale(.93); }
+  .wave { flex: 1; height: 22px; display: flex; align-items: center; gap: 2px; }
+  .wave i { width: 2px; background: var(--accent-line); border-radius: 1px; height: 30%; }
+  .wave.on i { animation: wob 1s ease-in-out infinite; }
+  @keyframes wob { 0%,100% { transform: scaleY(.4); } 50% { transform: scaleY(1); } }
+  .vdur { font-size: 10px; letter-spacing: .1em; color: var(--dim); flex: none; }
+
+  /* composer */
+  .composer { display: flex; gap: 6px; align-items: flex-end; }
+  .composer input[type="text"] {
+    flex: 1; min-width: 0; font: 14px var(--mono); padding: 12px; border-radius: 2px;
+    border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink);
   }
-  .composer input:focus, .link-field:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
-  .composer .send { padding: 12px 18px; }
-  .error { color: var(--bad); font-size: 14px; margin: 0 0 14px; }
-  .foot { margin-top: 6px; font-size: 13px; color: var(--muted); }
-  .foot summary { cursor: pointer; }
-  .foot p { margin: 8px 0 0; }
+  html[data-theme="paper"] .composer input[type="text"] { background: #fff; }
+  .composer input[type="text"]:focus { outline: 1px solid var(--accent-line); border-color: var(--accent-line); }
+  .composer input::placeholder { color: var(--dim); }
+  .iconbtn {
+    width: 42px; height: 42px; flex: none; display: grid; place-items: center; border: 1px solid var(--line);
+    background: transparent; color: var(--dim); border-radius: 2px; cursor: pointer; font-size: 15px;
+    transition: color .18s, border-color .18s, background-color .18s;
+  }
+  .iconbtn:hover { color: var(--accent); border-color: var(--accent-line); }
+  .iconbtn:active { transform: scale(.94); }
+  .iconbtn.rec { color: var(--bad); border-color: rgba(255,107,107,.5); background: rgba(255,107,107,.1); animation: pulse 1.2s infinite; }
+  .send { width: auto; padding: 0 14px; height: 42px; }
+  .recbar { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid rgba(255,107,107,.35); background: rgba(255,107,107,.06); margin-bottom: 8px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--bad); }
+  .recbar .dot { background: var(--bad); box-shadow: 0 0 8px var(--bad); animation: pulse 1s infinite; }
+  .recbar span.t { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .foot { margin-top: 14px; font-size: 11px; color: var(--dim); letter-spacing: .02em; }
+  .foot summary { cursor: pointer; letter-spacing: .16em; text-transform: uppercase; font-size: 10px; }
+  .foot p { margin: 10px 0 0; line-height: 1.7; }
   .hidden { display: none !important; }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  body.oncall { overflow: hidden; }
+  .err { border: 1px solid rgba(255,107,107,.35); background: rgba(255,107,107,.07); color: var(--bad); font-size: 12px; padding: 10px 12px; margin: 0 0 12px; border-radius: 2px; }
+  .err:empty { display: none; }
+  .scan { position: fixed; left: 0; right: 0; height: 140px; top: -160px; z-index: 0; pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--glow), transparent); animation: sweep 11s linear infinite; }
+  @keyframes sweep { to { transform: translateY(calc(100vh + 320px)); } }
+
+  /* call layer */
+  .call {
+    position: fixed; inset: 0; z-index: 50; background: #04050700; background-color: #040507f2;
+    display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);
+    animation: enter .25s ease; backdrop-filter: blur(10px);
+  }
+  .call-top { display: flex; align-items: center; justify-content: space-between; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+  .call-stage { flex: 1; position: relative; margin: 14px 0; border: 1px solid var(--line); background: #000; overflow: hidden; display: grid; place-items: center; }
+  #remote-video { width: 100%; height: 100%; object-fit: cover; background: #000; }
+  #remote-audio-only { display: grid; place-items: center; gap: 14px; color: var(--dim); text-align: center; }
+  #remote-audio-only .orb { width: 96px; height: 96px; border: 1px solid var(--accent-line); border-radius: 50%; display: grid; place-items: center; color: var(--accent); font-size: 22px; animation: breathe 3s infinite; }
+  #local-video {
+    position: absolute; right: 10px; bottom: 10px; width: 30%; max-width: 130px; aspect-ratio: 3/4;
+    object-fit: cover; border: 1px solid var(--accent-line); background: #000; border-radius: 2px;
+  }
+  .call-info { text-align: center; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+  .call-info b { display: block; color: var(--ink); font-size: 12px; letter-spacing: .3em; margin-bottom: 6px; }
+  .call-actions { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
+  .round {
+    width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--ink);
+    display: grid; place-items: center; font-size: 17px; cursor: pointer; transition: transform .1s, border-color .18s, color .18s;
+  }
+  .round:active { transform: scale(.92); }
+  .round.off { color: var(--dim); border-color: var(--line); text-decoration: line-through; }
+  .round.hang { border-color: rgba(255,107,107,.5); color: var(--bad); background: rgba(255,107,107,.1); }
+  .round.take { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .scan { display: none; } }
 </style>
 </head>
 <body>
-<main class="app">
+<div class="scan" aria-hidden="true"></div>
+<main class="shell">
   <header class="top">
     <div class="brand">
-      <span class="mark" aria-hidden="true">DX</span>
-      <div>
-        <h1>Device X Web</h1>
-        <p class="sub">Text between two devices, anywhere.</p>
+      <span class="glyph" aria-hidden="true">◈</span>
+      <div class="word">
+        <h1>Device X</h1>
+        <p class="sub" id="sub">channel // sealed</p>
       </div>
     </div>
-    <button id="theme" class="theme" type="button" aria-label="Switch light or dark">
-      <span class="knob" aria-hidden="true"></span>
-    </button>
+    <button id="theme" class="theme" type="button" aria-label="Switch light or dark"><span class="half" aria-hidden="true"></span></button>
   </header>
 
-  <section id="screen-home" class="card">
-    <h2>Pair two devices</h2>
-    <p class="muted">Make an invite on one device, open the link on the other. Works over the internet. No install, no account.</p>
+  <section id="s-home" class="panel">
+    <p class="tag">01 — pair</p>
+    <h2>Two devices. One sealed channel.</h2>
+    <p class="muted">Make an invite here, open the link on the other device. Text, photos, voice, calls. <b>No install. No account. Nothing stored.</b></p>
     <div class="row">
-      <button id="btn-create" class="btn primary" type="button">Create an invite</button>
-      <button id="btn-join" class="btn" type="button">Join with an invite</button>
+      <button id="btn-create" class="btn primary" type="button"><span class="icon">◈</span> Create invite</button>
+      <button id="btn-join" class="btn" type="button">Join with invite</button>
     </div>
   </section>
 
-  <section id="screen-created" class="card hidden">
+  <section id="s-created" class="panel hidden">
+    <p class="tag">02 — transmit</p>
     <h2>Invite link ready</h2>
-    <p class="muted">Send this to the other device. Whoever has the link can join this chat, so share it with them only.</p>
-    <textarea id="invite-link" class="link-field" rows="4" readonly aria-label="Invite link"></textarea>
+    <p class="muted">Send this to the other device. Whoever holds the link can enter this channel, so pass it only to them.</p>
+    <textarea id="invite" class="code" rows="5" readonly aria-label="Invite link"></textarea>
     <div class="row">
       <button id="btn-copy" class="btn primary" type="button">Copy link</button>
       <a id="btn-share" class="btn" href="#" target="_blank" rel="noopener">Send on WhatsApp</a>
     </div>
     <p id="copy-note" class="note" aria-live="polite"></p>
-    <button id="btn-open-chat" class="btn wide" type="button">Open the chat</button>
+    <button id="btn-open" class="btn wide" type="button">Open the channel</button>
   </section>
 
-  <section id="screen-join" class="card hidden">
-    <h2>Join a chat</h2>
+  <section id="s-join" class="panel hidden">
+    <p class="tag">02 — enter</p>
+    <h2>Join a channel</h2>
     <p class="muted">Paste the invite link you were sent.</p>
-    <input id="join-input" class="link-field" placeholder="Paste invite link or code" aria-label="Invite link or code">
+    <input id="join-input" class="code" placeholder="devicex…/#r=…&k=…" aria-label="Invite link or code">
     <div class="row">
-      <button id="btn-join-go" class="btn primary" type="button">Join</button>
-      <button id="btn-back" class="btn" type="button">Back</button>
+      <button id="btn-join-go" class="btn primary" type="button">Enter</button>
+      <button id="btn-back" class="btn ghost" type="button">Back</button>
     </div>
   </section>
 
-  <section id="screen-chat" class="card hidden">
+  <section id="s-chat" class="panel hidden">
     <div class="chat-head">
-      <h2>Chat</h2>
-      <p class="status"><span id="dot" class="dot" aria-hidden="true"></span><span id="status-text">Starting</span></p>
+      <h2>Channel</h2>
+      <div class="callbar">
+        <button id="btn-call" class="cbtn" type="button" aria-label="Voice call">☏ <span>call</span></button>
+        <button id="btn-vcall" class="cbtn" type="button" aria-label="Video call">▣ <span>video</span></button>
+      </div>
     </div>
+    <p class="status" style="margin-bottom:10px"><span id="dot" class="dot" aria-hidden="true"></span><span id="status-text">linking</span></p>
     <div id="log" class="log" aria-live="polite"></div>
+    <div id="recbar" class="recbar hidden"><span class="dot" aria-hidden="true"></span> recording<span class="t" id="rec-time">0.0s</span></div>
     <form id="composer" class="composer" autocomplete="off">
-      <input id="draft" placeholder="Message" enterkeyhint="send" aria-label="Message">
+      <button id="btn-photo" class="iconbtn" type="button" title="Send a photo" aria-label="Send a photo">▤</button>
+      <button id="btn-mic" class="iconbtn" type="button" title="Voice note" aria-label="Record a voice note">●</button>
+      <input id="draft" type="text" placeholder="message" enterkeyhint="send" aria-label="Message">
       <button class="btn primary send" type="submit">Send</button>
     </form>
     <div class="row" style="margin-top:10px">
-      <button id="btn-copy2" class="btn small" type="button">Copy invite link</button>
-      <button id="btn-leave" class="btn small" type="button">Leave chat</button>
+      <button id="btn-copy2" class="btn small ghost" type="button">Copy invite</button>
+      <button id="btn-leave" class="btn small ghost" type="button">Leave</button>
     </div>
   </section>
 
-  <p id="error" class="error hidden" role="alert"></p>
+  <p id="err" class="err" role="alert"></p>
 
   <footer class="foot">
     <details>
-      <summary>How it works</summary>
-      <p>Your messages are encrypted in the browser with a key that only exists in the invite link. Free public MQTT relays carry the scrambled bytes between the two devices. The relays never store the chat. If the other device is offline when you send, that message is missed.</p>
+      <summary>How this works</summary>
+      <p>Everything is encrypted in your browser with a key that exists only in the invite link. Free public MQTT relays carry the scrambled bytes. Calls go device to device over WebRTC. The relays never see your words, photos, voice notes or calls. If the other device is offline when you send, that message is missed.</p>
     </details>
   </footer>
 </main>
 
+<input id="photo-input" type="file" accept="image/*" class="hidden" aria-hidden="true">
+
+<div id="lightbox" class="call hidden" style="background-color:#040507f2" role="dialog" aria-label="Photo">
+  <img id="lightbox-img" style="max-width:100%;max-height:100%;object-fit:contain;margin:auto;display:block" alt="">
+</div>
+
+<div id="call" class="call hidden" role="dialog" aria-label="Call">
+  <div class="call-top"><span id="call-kind">voice link</span><span id="call-timer">00:00</span></div>
+  <div class="call-stage">
+    <video id="remote-video" class="hidden" autoplay playsinline></video>
+    <div id="remote-audio-only"><div class="orb">◈</div><span id="call-who">waiting for the other device</span></div>
+    <video id="local-video" class="hidden" autoplay playsinline muted></video>
+  </div>
+  <div class="call-info"><b id="call-state">connecting</b><span id="call-hint">sealed peer link</span></div>
+  <div class="call-actions" id="call-actions">
+    <button id="btn-take" class="round take hidden" type="button" aria-label="Accept">☏</button>
+    <button id="btn-mute" class="round hidden" type="button" aria-label="Mute">◎</button>
+    <button id="btn-cam" class="round hidden" type="button" aria-label="Camera">▣</button>
+    <button id="btn-hang" class="round hang" type="button" aria-label="Hang up">✕</button>
+  </div>
+  <audio id="remote-audio" autoplay playsinline></audio>
+</div>
 <script>
 (function () {
   'use strict';
 
-  // ---- free public relays (no account, no key, no card) ----
+  // ── free public relays: no account, no key, no card ─────────────────────
   var BROKERS = [
     'wss://broker.emqx.io:8084/mqtt',
     'wss://broker.hivemq.com:8884/mqtt',
     'wss://mqtt-dashboard.com:8884/mqtt'
   ];
-  var TOPIC_ROOT = 'devicex/v1/';
+  var TOPIC = 'devicex/v2/';
+  var CHUNK = 12000;          // raw bytes per relay packet
+  var MAX_IMG = 460000;       // compressed jpeg ceiling, bytes
+  var MAX_VOICE = 24;         // seconds
 
-  // ---- tiny helpers ----
+  var ICE = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ];
+
   function $(id) { return document.getElementById(id); }
   function cat() {
     var n = 0, i;
@@ -222,42 +388,20 @@
     for (i = 0; i < arguments.length; i++) { out.set(arguments[i], o); o += arguments[i].length; }
     return out;
   }
-  function encLen(n) {
-    var b = [];
-    do { var d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; b.push(d); } while (n > 0);
-    return new Uint8Array(b);
-  }
+  function encLen(n) { var b = []; do { var d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; b.push(d); } while (n > 0); return new Uint8Array(b); }
   function utf8(s) { return new TextEncoder().encode(s); }
-  function utf8Field(s) {
-    var b = utf8(s);
-    return cat(new Uint8Array([b.length >> 8, b.length & 255]), b);
-  }
+  function utf8Field(s) { var b = utf8(s); return cat(new Uint8Array([b.length >> 8, b.length & 255]), b); }
   function packet(type, flags, body) { return cat(new Uint8Array([(type << 4) | flags]), encLen(body.length), body); }
-  function hex(n) {
-    var b = crypto.getRandomValues(new Uint8Array(n)), s = '', i;
-    for (i = 0; i < b.length; i++) s += (b[i] + 256).toString(16).slice(1);
-    return s;
-  }
-  function b64u(bytes) {
-    var a = new Uint8Array(bytes), s = '', i;
-    for (i = 0; i < a.length; i++) s += String.fromCharCode(a[i]);
-    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  }
-  function unb64u(str) {
-    var s = String(str).replace(/-/g, '+').replace(/_/g, '/');
-    while (s.length % 4) s += '=';
-    var bin = atob(s), a = new Uint8Array(bin.length), i;
-    for (i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
-    return a;
-  }
-  function stamp(ts) {
-    var d = new Date(ts || Date.now());
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  }
+  function hex(n) { var b = crypto.getRandomValues(new Uint8Array(n)), s = '', i; for (i = 0; i < b.length; i++) s += (b[i] + 256).toString(16).slice(1); return s; }
+  function b64u(bytes) { var a = new Uint8Array(bytes), s = '', i; for (i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function unb64u(str) { var s = String(str).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var bin = atob(s), a = new Uint8Array(bin.length), i; for (i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
+  function stamp(ts) { try { return new Date(ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function mmss(s) { s = Math.max(0, Math.floor(s)); var m = Math.floor(s / 60), r = s % 60; return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r; }
 
-  // ---- encryption (AES-GCM, key lives only in the invite link) ----
+  // ── encryption: AES-GCM, key exists only in the invite link ─────────────
   var keyCache = null, keyBytes = null;
-  function subtleOk() { return !!(window.crypto && window.crypto.subtle); }
+  function subtleOk() { return !!(window.crypto && window.crypto.subtle && window.isSecureContext !== false); }
   async function importKey(raw) {
     if (!keyCache) keyCache = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
     return keyCache;
@@ -275,18 +419,14 @@
     return JSON.parse(new TextDecoder().decode(pt));
   }
 
-  // ---- MQTT over WebSocket, one link per broker ----
+  // ── MQTT over WebSocket ─────────────────────────────────────────────────
   function Link(url, topic, hooks) {
     this.url = url; this.topic = topic; this.hooks = hooks || {};
     this.ws = null; this.buf = new Uint8Array(0); this.up = false;
     this.stopped = false; this.retry = 0; this.timer = null; this.ping = null;
   }
   Link.prototype.start = function () { this.open(); };
-  Link.prototype.stop = function () {
-    this.stopped = true;
-    clearTimeout(this.timer); clearInterval(this.ping);
-    try { if (this.ws) this.ws.close(); } catch (e) {}
-  };
+  Link.prototype.stop = function () { this.stopped = true; clearTimeout(this.timer); clearInterval(this.ping); try { if (this.ws) this.ws.close(); } catch (e) {} };
   Link.prototype.open = function () {
     var self = this;
     if (self.stopped) return;
@@ -294,16 +434,9 @@
     try { ws = new WebSocket(self.url, 'mqtt'); } catch (e) { self.again(); return; }
     ws.binaryType = 'arraybuffer';
     self.ws = ws;
-    ws.onopen = function () {
-      ws.send(packet(1, 0, cat(utf8Field('MQTT'), new Uint8Array([4, 2, 0, 60]), utf8Field('dxw-' + hex(4)))));
-    };
+    ws.onopen = function () { ws.send(packet(1, 0, cat(utf8Field('MQTT'), new Uint8Array([4, 2, 0, 60]), utf8Field('dxw-' + hex(4))))); };
     ws.onmessage = function (ev) { self.feed(new Uint8Array(ev.data)); };
-    ws.onclose = function () {
-      var was = self.up; self.up = false;
-      clearInterval(self.ping); self.ping = null;
-      if (was && self.hooks.onDown) self.hooks.onDown();
-      self.again();
-    };
+    ws.onclose = function () { var was = self.up; self.up = false; clearInterval(self.ping); self.ping = null; if (was && self.hooks.onDown) self.hooks.onDown(); self.again(); };
     ws.onerror = function () {};
   };
   Link.prototype.again = function () {
@@ -318,10 +451,7 @@
     for (;;) {
       if (this.buf.length < 2) return;
       var mult = 1, len = 0, i = 1, b;
-      do {
-        if (i >= this.buf.length) return;
-        b = this.buf[i++]; len += (b & 127) * mult; mult *= 128;
-      } while (b & 128);
+      do { if (i >= this.buf.length) return; b = this.buf[i++]; len += (b & 127) * mult; mult *= 128; } while (b & 128);
       if (this.buf.length < i + len) return;
       var head = this.buf[0], body = this.buf.slice(i, i + len);
       this.buf = this.buf.slice(i + len);
@@ -330,16 +460,14 @@
   };
   Link.prototype.handle = function (type, flags, body) {
     var self = this;
-    if (type === 2) {                                   // CONNACK
+    if (type === 2) {
       if (body[1] === 0) {
         self.up = true; self.retry = 0;
         self.ws.send(packet(8, 2, cat(new Uint8Array([0, 1]), utf8Field(self.topic), new Uint8Array([0]))));
-        self.ping = setInterval(function () {
-          try { if (self.ws && self.ws.readyState === 1) self.ws.send(new Uint8Array([192, 0])); } catch (e) {}
-        }, 40000);
+        self.ping = setInterval(function () { try { if (self.ws && self.ws.readyState === 1) self.ws.send(new Uint8Array([192, 0])); } catch (e) {} }, 40000);
         if (self.hooks.onUp) self.hooks.onUp();
       }
-    } else if (type === 3) {                            // PUBLISH
+    } else if (type === 3) {
       var tl = (body[0] << 8) | body[1];
       var off = 2 + tl;
       if (((flags >> 1) & 3) > 0) off += 2;
@@ -349,10 +477,7 @@
   };
   Link.prototype.publish = function (text) {
     if (!this.up || !this.ws || this.ws.readyState !== 1) return false;
-    try {
-      this.ws.send(packet(3, 0, cat(utf8Field(this.topic), utf8(text))));
-      return true;
-    } catch (e) { return false; }
+    try { this.ws.send(packet(3, 0, cat(utf8Field(this.topic), utf8(text)))); return true; } catch (e) { return false; }
   };
 
   function Relay(topic, onData, onState) {
@@ -362,41 +487,29 @@
       return new Link(url, topic, {
         onUp: function () { self.onState(); },
         onDown: function () { self.onState(); },
-        onData: function (payload) { self.onData(payload); }
+        onData: function (p) { self.onData(p); }
       });
     });
   }
   Relay.prototype.start = function () { this.links.forEach(function (l) { l.start(); }); };
   Relay.prototype.stop = function () { this.links.forEach(function (l) { l.stop(); }); };
   Relay.prototype.upCount = function () { return this.links.filter(function (l) { return l.up; }).length; };
-  Relay.prototype.publish = function (text) {
-    var n = 0;
-    this.links.forEach(function (l) { if (l.publish(text)) n++; });
-    return n;
-  };
+  Relay.prototype.publish = function (text) { var n = 0; this.links.forEach(function (l) { if (l.publish(text)) n++; }); return n; };
 
-  // ---- app state ----
+  // ── session state ───────────────────────────────────────────────────────
   var me = hex(4);
   var room = null, relay = null, peer = null, peerSeen = 0, hiSent = 0;
   var seen = Object.create(null), msgs = 0;
+  var inbox = Object.create(null);   // media transfers in flight
 
   function show(id) {
-    ['screen-home', 'screen-created', 'screen-join', 'screen-chat'].forEach(function (s) {
-      $(s).classList.toggle('hidden', s !== id);
+    ['s-home', 's-created', 's-join', 's-chat'].forEach(function (s) {
+      var el = $(s); if (el) el.classList.toggle('hidden', s !== id);
     });
   }
-  function fail(text) {
-    var el = $('error');
-    el.textContent = text || '';
-    el.classList.toggle('hidden', !text);
-  }
-  function baseUrl() {
-    // works for https hosting and for a file opened straight from disk (where origin is null)
-    return location.href.split('#')[0].split('?')[0];
-  }
-  function inviteLink() {
-    return baseUrl() + '#r=' + room + '&k=' + b64u(keyBytes);
-  }
+  function fail(text) { var el = $('err'); el.textContent = text || ''; }
+  function baseUrl() { return location.href.split('#')[0].split('?')[0]; }
+  function inviteLink() { return baseUrl() + '#r=' + room + '&k=' + b64u(keyBytes); }
   function parseInvite(text) {
     var s = String(text || '').trim();
     if (!s) return null;
@@ -413,11 +526,17 @@
     } catch (e) { return null; }
   }
 
+  function scrollLog() { var l = $('log'); l.scrollTop = l.scrollHeight; }
   function bubble(kind, text, at) {
     var el = document.createElement('div');
     el.className = 'msg ' + kind;
-    el.textContent = text;
-    if (kind !== 'sys') {
+    if (kind === 'sys') {
+      el.textContent = text;
+    } else {
+      var body = document.createElement('div');
+      body.className = 'body';
+      body.textContent = text;
+      el.appendChild(body);
       var s = document.createElement('span');
       s.className = 'stamp';
       s.textContent = stamp(at);
@@ -426,8 +545,9 @@
     var log = $('log');
     log.appendChild(el);
     msgs++;
-    if (msgs > 300) { log.removeChild(log.firstChild); msgs--; }
-    log.scrollTop = log.scrollHeight;
+    if (msgs > 240) { log.removeChild(log.firstChild); msgs--; }
+    scrollLog();
+    return el;
   }
 
   function paintStatus() {
@@ -435,15 +555,19 @@
     var up = relay.upCount();
     var dot = $('dot'), text = $('status-text');
     dot.classList.remove('live', 'bad');
-    if (!up) {
-      dot.classList.add('bad');
-      text.textContent = 'No relay yet, retrying';
-    } else if (peer && Date.now() - peerSeen < 45000) {
-      dot.classList.add('live');
-      text.textContent = 'Other device online';
-    } else {
-      text.textContent = 'Waiting for the other device';
-    }
+    if (!up) { dot.classList.add('bad'); text.textContent = 'relay down — retrying'; }
+    else if (peer && Date.now() - peerSeen < 45000) { dot.classList.add('live'); text.textContent = 'other device online'; }
+    else { text.textContent = 'waiting for the other device'; }
+  }
+
+  // ── wire ────────────────────────────────────────────────────────────────
+  async function send(kind, extra) {
+    if (!relay) return false;
+    var body = { v: 2, id: hex(8), from: me, kind: kind, ts: Date.now() };
+    if (extra) for (var k in extra) body[k] = extra[k];
+    var sealed;
+    try { sealed = await seal(body); } catch (e) { return false; }
+    return relay.publish(sealed) > 0;
   }
 
   async function onWire(payload) {
@@ -451,69 +575,500 @@
     try { data = await unseal(payload); } catch (e) { return; }
     if (!data || !data.from || data.from === me) return;
     if (data.id && seen[data.id]) return;
-    if (data.id) seen[data.id] = 1;
+    if (data.id) { seen[data.id] = 1; if (Object.keys(seen).length > 900) seen = Object.create(null); }
     peer = data.from; peerSeen = Date.now();
-    if (data.kind === 'hi') {
-      paintStatus();
-      if (Date.now() - hiSent > 4000) send('hi', null);
-      return;
-    }
-    if (data.kind === 'bye') { paintStatus(); return; }
-    if (data.kind === 'msg' && data.text) {
-      bubble('them', String(data.text).slice(0, 2000), data.ts);
-      paintStatus();
-    }
-  }
 
-  async function send(kind, text) {
-    if (!relay) return false;
-    var body = { v: 1, id: hex(8), from: me, kind: kind, ts: Date.now() };
-    if (text != null) body.text = text;
-    var sealed;
-    try { sealed = await seal(body); } catch (e) { fail('Could not encrypt that message.'); return false; }
-    return relay.publish(sealed) > 0;
+    switch (data.kind) {
+      case 'hi': paintStatus(); if (Date.now() - hiSent > 4000) send('hi'); return;
+      case 'bye': paintStatus(); return;
+      case 'msg':
+        if (data.text) { bubble('them', String(data.text).slice(0, 4000), data.ts); paintStatus(); }
+        return;
+      case 'media': onMediaStart(data); return;
+      case 'chunk': onMediaChunk(data); return;
+      case 'call-offer': onCallOffer(data); return;
+      case 'call-answer': onCallAnswer(data); return;
+      case 'ice': onRemoteIce(data); return;
+      case 'call-end': case 'call-busy': onRemoteEnd(data); return;
+    }
   }
 
   function startSession(r, key) {
     room = r; keyBytes = key; keyCache = null;
-    relay = new Relay(TOPIC_ROOT + room, onWire, function () { paintStatus(); });
+    relay = new Relay(TOPIC + room, onWire, paintStatus);
     relay.start();
-    show('screen-chat');
-    bubble('sys', 'Chat ready. Messages are encrypted before they leave this device.');
+    show('s-chat');
+    $('sub').textContent = 'channel // open';
+    bubble('sys', 'channel open — sealed in this browser');
     paintStatus();
-    send('hi', null);
+    send('hi');
     setInterval(paintStatus, 2000);
-    // keep saying hello until the other device answers, and keep presence fresh afterwards
-    setInterval(function () {
-      if (!relay) return;
-      if (!peer || Date.now() - peerSeen > 20000) send('hi', null);
-    }, 9000);
+    setInterval(function () { if (relay && (!peer || Date.now() - peerSeen > 20000)) { hiSent = Date.now(); send('hi'); } }, 9000);
   }
 
-  // ---- UI wiring ----
-  var themeBtn = $('theme');
+  // ── media: photos and voice notes, chunked through the same sealed pipe ─
+  function makeMediaBubble(side, meta) {
+    var el = document.createElement('div');
+    el.className = 'msg ' + side;
+    var body = document.createElement('div');
+    body.className = 'body';
+    el.appendChild(body);
+    var s = document.createElement('span');
+    s.className = 'stamp';
+    s.textContent = stamp(Date.now());
+    el.appendChild(s);
+    var prog = document.createElement('div');
+    prog.className = 'prog';
+    var bar = document.createElement('i');
+    prog.appendChild(bar);
+    body.appendChild(prog);
+    $('log').appendChild(el);
+    msgs++;
+    scrollLog();
+    return { el: el, body: body, bar: bar, prog: prog };
+  }
+  function setProg(ui, frac) { if (ui && ui.bar) ui.bar.style.width = Math.round(frac * 100) + '%'; }
+
+  async function sendMedia(bytes, meta, ui) {
+    if (!relay || relay.upCount() === 0) { fail('No relay is connected, so that did not send.'); return false; }
+    var mid = hex(6);
+    var n = Math.max(1, Math.ceil(bytes.length / CHUNK));
+    await send('media', { mid: mid, mtype: meta.mtype, total: bytes.length, n: n, w: meta.w || 0, h: meta.h || 0, dur: meta.dur || 0, mime: meta.mime || '' });
+    for (var i = 0; i < n; i++) {
+      var slice = bytes.subarray(i * CHUNK, Math.min(bytes.length, (i + 1) * CHUNK));
+      var ok = await send('chunk', { mid: mid, i: i, d: b64u(slice) });
+      if (!ok) { await sleep(500); ok = await send('chunk', { mid: mid, i: i, d: b64u(slice) }); }
+      if (!ok) { fail('The relay dropped mid-send. Try again.'); return false; }
+      setProg(ui, (i + 1) / n);
+      await sleep(6);
+    }
+    return true;
+  }
+
+  function onMediaStart(d) {
+    if (!d || !d.mid || !d.n) return;
+    var ui = makeMediaBubble('them', d);
+    inbox[d.mid] = { meta: d, parts: new Array(d.n), got: 0, ui: ui };
+    setProg(ui, 0);
+    paintStatus();
+  }
+  function onMediaChunk(d) {
+    var t = inbox[d.mid];
+    if (!t || t.parts[d.i]) return;
+    try { t.parts[d.i] = unb64u(d.d); } catch (e) { return; }
+    t.got++;
+    setProg(t.ui, t.got / t.meta.n);
+    if (t.got >= t.meta.n) { delete inbox[d.mid]; finishMedia(t); }
+  }
+  function finishMedia(t) {
+    var total = t.meta.total, out = new Uint8Array(total), o = 0, i;
+    for (i = 0; i < t.parts.length; i++) {
+      var p = t.parts[i]; if (!p) return;
+      out.set(p, o); o += p.length;
+    }
+    var blob = new Blob([out], { type: t.meta.mtype === 'img' ? (t.meta.mime || 'image/jpeg') : (t.meta.mime || 'audio/wav') });
+    renderMedia(t.ui, t.meta, blob);
+  }
+  function renderMedia(ui, meta, blob) {
+    var url = URL.createObjectURL(blob);
+    ui.prog.remove();
+    if (meta.mtype === 'img') {
+      ui.body.classList.add('img');
+      var img = document.createElement('img');
+      img.className = 'shot';
+      img.alt = 'photo';
+      img.src = url;
+      img.addEventListener('click', function () { $('lightbox-img').src = url; $('lightbox').classList.remove('hidden'); });
+      ui.body.appendChild(img);
+    } else {
+      var wrap = document.createElement('div');
+      wrap.className = 'voice';
+      var play = document.createElement('button');
+      play.className = 'vplay';
+      play.type = 'button';
+      play.textContent = '▶';
+      var wave = document.createElement('div');
+      wave.className = 'wave';
+      for (var i = 0; i < 22; i++) {
+        var b = document.createElement('i');
+        b.style.height = (25 + ((i * 37) % 70)) + '%';
+        b.style.animationDelay = (i * 0.05) + 's';
+        wave.appendChild(b);
+      }
+      var dur = document.createElement('span');
+      dur.className = 'vdur';
+      dur.textContent = mmss(meta.dur || 0);
+      var audio = document.createElement('audio');
+      audio.src = url;
+      audio.preload = 'metadata';
+      audio.addEventListener('loadedmetadata', function () { if (isFinite(audio.duration)) dur.textContent = mmss(audio.duration); });
+      audio.addEventListener('ended', function () { wave.classList.remove('on'); play.textContent = '▶'; });
+      play.addEventListener('click', function () {
+        if (audio.paused) { audio.play().then(function () { wave.classList.add('on'); play.textContent = '❚❚'; }).catch(function () { fail('This device cannot play that voice note.'); }); }
+        else { audio.pause(); wave.classList.remove('on'); play.textContent = '▶'; }
+      });
+      wrap.appendChild(play); wrap.appendChild(wave); wrap.appendChild(dur);
+      ui.body.appendChild(wrap);
+      ui.body.appendChild(audio);
+    }
+    scrollLog();
+  }
+
+  // compress a picked photo down to something a public relay can carry
+  function compressImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var max = 1400, w = img.naturalWidth || 1200, h = img.naturalHeight || 900;
+        var scale = Math.min(1, max / Math.max(w, h));
+        w = Math.max(1, Math.round(w * scale)); h = Math.max(1, Math.round(h * scale));
+        var c = document.createElement('canvas'), g;
+        var q = 0.72, url2 = '', tries = 0;
+        do {
+          c.width = w; c.height = h;
+          g = c.getContext('2d');
+          g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+          g.drawImage(img, 0, 0, w, h);
+          url2 = c.toDataURL('image/jpeg', q);
+          if (url2.length * 0.75 <= MAX_IMG) break;
+          q -= 0.12;
+          if (q < 0.42) { w = Math.round(w * 0.78); h = Math.round(h * 0.78); q = 0.7; }
+          tries++;
+        } while (tries < 8);
+        var bin = atob(url2.split(',')[1]), arr = new Uint8Array(bin.length), i;
+        for (i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        URL.revokeObjectURL(url);
+        resolve({ bytes: arr, w: w, h: h, mime: 'image/jpeg' });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('That file is not an image this browser can read.')); };
+      img.src = url;
+    });
+  }
+
+  // voice notes: record, then convert to 16-bit WAV so any phone can play it
+  var rec = { mr: null, chunks: [], stream: null, t0: 0, timer: null, stopping: false };
+  function pickAudioMime() {
+    if (!window.MediaRecorder) return null;
+    var cands = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg'];
+    for (var i = 0; i < cands.length; i++) {
+      try { if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(cands[i])) return cands[i]; } catch (e) {}
+    }
+    return '';
+  }
+  function encodeWav(samples, rate) {
+    var len = samples.length, buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
+    function str(off, s) { for (var i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); }
+    str(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); str(8, 'WAVEfmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, len * 2, true);
+    var o = 44;
+    for (var i = 0; i < len; i++) { var s = Math.max(-1, Math.min(1, samples[i])); v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true); o += 2; }
+    return new Uint8Array(buf);
+  }
+  async function toWav(blob) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ctx = new AC();
+    var ab = await blob.arrayBuffer();
+    var buf = await ctx.decodeAudioData(ab);
+    var rate = 16000, srcRate = buf.sampleRate;
+    var nch = buf.numberOfChannels;
+    var ch0 = buf.getChannelData(0);
+    var ch1 = nch > 1 ? buf.getChannelData(1) : null;
+    var outLen = Math.max(1, Math.round(buf.duration * rate));
+    var out = new Float32Array(outLen);
+    var ratio = srcRate / rate;
+    for (var i = 0; i < outLen; i++) {
+      var pos = i * ratio, i0 = Math.floor(pos), i1 = Math.min(ch0.length - 1, i0 + 1), f = pos - i0;
+      var a = ch0[i0] * (1 - f) + ch0[i1] * f;
+      if (ch1) { var b = ch1[i0] * (1 - f) + ch1[i1] * f; a = (a + b) / 2; }
+      out[i] = a;
+    }
+    var wav = encodeWav(out, rate);
+    try { ctx.close(); } catch (e) {}
+    return { bytes: wav, dur: buf.duration };
+  }
+
+  // ── calls: WebRTC, signalled through the sealed channel ─────────────────
+  var call = { pc: null, local: null, video: false, incoming: false, pendingOffer: null, pendingIce: [], timer: null, t0: 0, muted: false, camOff: false, active: false };
+
+  function callsOk() { return !!(window.RTCPeerConnection && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+  function callLayer(on) { $('call').classList.toggle('hidden', !on); document.body.classList.toggle('oncall', !!on); }
+  function callState(t, hint) { $('call-state').textContent = t; if (hint != null) $('call-hint').textContent = hint; }
+
+  function newPc() {
+    var pc = new RTCPeerConnection({ iceServers: ICE, iceCandidatePoolSize: 2, iceTransportPolicy: relayOnly ? 'relay' : 'all' });
+    pc.onicecandidate = function (e) {
+      if (!e.candidate) return;
+      var c = e.candidate;
+      send('ice', { c: { candidate: c.candidate, sdpMid: c.sdpMid, sdpMLineIndex: c.sdpMLineIndex } });
+    };
+    pc.ontrack = function (e) {
+      var stream = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+      if (call.video) {
+        var v = $('remote-video');
+        v.srcObject = stream; v.classList.remove('hidden');
+        $('remote-audio-only').classList.add('hidden');
+        v.play().catch(function () {});
+      } else {
+        var a = $('remote-audio');
+        a.srcObject = stream;
+        a.play().catch(function () {});
+      }
+      callState('live', 'sealed peer link');
+    };
+    pc.onconnectionstatechange = function () {
+      var s = pc.connectionState;
+      if (s === 'connected') { callState('live', 'sealed peer link'); startTimer(); }
+      else if (s === 'failed') { callState('link failed', 'no direct path — see note'); setTimeout(function () { endCall(true); }, 1800); }
+      else if (s === 'disconnected') { callState('link unstable', 'holding'); }
+      else if (s === 'closed') { /* handled by endCall */ }
+    };
+    return pc;
+  }
+  function startTimer() {
+    if (call.timer) return;
+    call.t0 = Date.now();
+    call.timer = setInterval(function () { $('call-timer').textContent = mmss((Date.now() - call.t0) / 1000); }, 500);
+  }
+  function stopTimer() { clearInterval(call.timer); call.timer = null; $('call-timer').textContent = '00:00'; }
+
+  async function getLocal(video) {
+    var constraints = video
+      ? { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } }
+      : { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+    return navigator.mediaDevices.getUserMedia(constraints);
+  }
+
+  async function startCall(video) {
+    fail('');
+    if (!callsOk()) { fail('This browser has no call support. On iPhone, use Chrome.'); return; }
+    if (call.active) return;
+    call.active = true; call.video = !!video; call.incoming = false;
+    call.muted = false; call.camOff = false;
+    $('call-kind').textContent = video ? 'video link' : 'voice link';
+    $('call-who').textContent = 'ringing the other device';
+    $('remote-video').classList.add('hidden');
+    $('remote-audio-only').classList.remove('hidden');
+    $('local-video').classList.toggle('hidden', !video);
+    $('btn-take').classList.add('hidden');
+    $('btn-mute').classList.remove('hidden');
+    $('btn-cam').classList.toggle('hidden', !video);
+    $('btn-hang').classList.remove('hidden');
+    $('btn-mute').classList.remove('off');
+    $('btn-cam').classList.remove('off');
+    callState('connecting', 'asking for mic' + (video ? ' and camera' : ''));
+    callLayer(true);
+    try {
+      call.local = await getLocal(video);
+    } catch (e) {
+      callState('no permission', 'mic or camera blocked');
+      setTimeout(function () { endCall(true); }, 2200);
+      return;
+    }
+    if (video) { $('local-video').srcObject = call.local; $('local-video').play().catch(function () {}); }
+    call.pc = newPc();
+    call.local.getTracks().forEach(function (t) { call.pc.addTrack(t, call.local); });
+    try {
+      var offer = await call.pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: !!video });
+      await call.pc.setLocalDescription(offer);
+      await send('call-offer', { sdp: offer.sdp, video: !!video });
+      callState('ringing', 'waiting for the other device');
+    } catch (e) {
+      callState('could not start', String(e.message || e));
+      setTimeout(function () { endCall(true); }, 2200);
+    }
+  }
+
+  function onCallOffer(d) {
+    if (!callsOk()) { send('call-busy', { reason: 'unsupported' }); return; }
+    if (call.active) { send('call-busy', { reason: 'busy' }); return; }
+    call.active = true; call.incoming = true; call.video = !!d.video; call.pendingOffer = d; call.pendingIce = [];
+    $('call-kind').textContent = d.video ? 'incoming video' : 'incoming voice';
+    $('call-who').textContent = 'the other device is calling';
+    $('remote-video').classList.add('hidden');
+    $('remote-audio-only').classList.remove('hidden');
+    $('local-video').classList.add('hidden');
+    $('btn-take').classList.remove('hidden');
+    $('btn-mute').classList.add('hidden');
+    $('btn-cam').classList.add('hidden');
+    callState('ringing', 'tap to answer');
+    callLayer(true);
+    try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) {}
+  }
+
+  async function acceptCall() {
+    if (!call.pendingOffer) return;
+    var d = call.pendingOffer;
+    call.pendingOffer = null;
+    callState('connecting', 'asking for mic' + (d.video ? ' and camera' : ''));
+    $('btn-take').classList.add('hidden');
+    $('btn-mute').classList.remove('hidden');
+    $('btn-cam').classList.toggle('hidden', !d.video);
+    try { call.local = await getLocal(d.video); }
+    catch (e) { callState('no permission', 'mic or camera blocked'); send('call-end', {}); setTimeout(function () { endCall(false); }, 1800); return; }
+    $('call-kind').textContent = d.video ? 'video link' : 'voice link';
+    if (d.video) { $('local-video').classList.remove('hidden'); $('local-video').srcObject = call.local; $('local-video').play().catch(function () {}); }
+    call.pc = newPc();
+    call.local.getTracks().forEach(function (t) { call.pc.addTrack(t, call.local); });
+    try {
+      await call.pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
+      var pending = call.pendingIce; call.pendingIce = [];
+      for (var i = 0; i < pending.length; i++) { try { await call.pc.addIceCandidate(pending[i]); } catch (e) {} }
+      var ans = await call.pc.createAnswer();
+      await call.pc.setLocalDescription(ans);
+      await send('call-answer', { sdp: ans.sdp });
+      callState('connecting', 'sealed peer link');
+    } catch (e) {
+      callState('could not answer', String(e.message || e));
+      setTimeout(function () { endCall(true); }, 2000);
+    }
+  }
+
+  async function onCallAnswer(d) {
+    if (!call.pc || !d.sdp) return;
+    try {
+      await call.pc.setRemoteDescription({ type: 'answer', sdp: d.sdp });
+      var pending = call.pendingIce; call.pendingIce = [];
+      for (var i = 0; i < pending.length; i++) { try { await call.pc.addIceCandidate(pending[i]); } catch (e) {} }
+      callState('connecting', 'sealed peer link');
+    } catch (e) { callState('answer failed', String(e.message || e)); }
+  }
+
+  async function onRemoteIce(d) {
+    if (!d.c) return;
+    if (!call.pc || !call.pc.remoteDescription) { call.pendingIce.push(d.c); return; }
+    try { await call.pc.addIceCandidate(d.c); } catch (e) {}
+  }
+
+  function onRemoteEnd(d) {
+    if (!call.active) return;
+    callState(d.kind === 'call-busy' ? 'the other device is busy' : 'call ended', '');
+    setTimeout(function () { endCall(false); }, d.kind === 'call-busy' ? 1400 : 300);
+  }
+
+  function endCall(notify) {
+    if (notify) send('call-end', {});
+    try { if (call.local) call.local.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    try { if (call.pc) call.pc.close(); } catch (e) {}
+    call.pc = null; call.local = null; call.pendingOffer = null; call.pendingIce = [];
+    call.active = false; call.incoming = false; call.muted = false; call.camOff = false;
+    $('remote-video').srcObject = null;
+    $('local-video').srcObject = null;
+    $('remote-audio').srcObject = null;
+    stopTimer();
+    callLayer(false);
+  }
+
+  function toggleMute() {
+    if (!call.local) return;
+    call.muted = !call.muted;
+    call.local.getAudioTracks().forEach(function (t) { t.enabled = !call.muted; });
+    $('btn-mute').classList.toggle('off', call.muted);
+    callState(call.muted ? 'muted' : 'live', call.muted ? 'mic off' : 'sealed peer link');
+  }
+  function toggleCam() {
+    if (!call.local) return;
+    call.camOff = !call.camOff;
+    call.local.getVideoTracks().forEach(function (t) { t.enabled = !call.camOff; });
+    $('btn-cam').classList.toggle('off', call.camOff);
+  }
+
+  // ── recording flow ──────────────────────────────────────────────────────
+  var relayOnly = false;   // test switch: force TURN/relay path
+
+  async function startRec() {
+    fail('');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fail('This browser cannot record. On iPhone, use Chrome.'); return; }
+    var mime = pickAudioMime();
+    if (mime === null) { fail('This browser cannot record voice notes.'); return; }
+    try { rec.stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { fail('Microphone blocked. Allow the mic for this page and try again.'); return; }
+    rec.chunks = []; rec.stopping = false;
+    try { rec.mr = mime ? new MediaRecorder(rec.stream, { mimeType: mime }) : new MediaRecorder(rec.stream); }
+    catch (e) { try { rec.mr = new MediaRecorder(rec.stream); } catch (e2) { fail('Recording is not available here.'); return; } }
+    rec.mr.ondataavailable = function (e) { if (e.data && e.data.size) rec.chunks.push(e.data); };
+    rec.mr.onstop = onRecStop;
+    try { rec.mr.start(); } catch (e) { fail('Recording did not start.'); return; }
+    rec.t0 = Date.now();
+    $('recbar').classList.remove('hidden');
+    $('btn-mic').classList.add('rec');
+    rec.timer = setInterval(function () {
+      var s = (Date.now() - rec.t0) / 1000;
+      $('rec-time').textContent = s.toFixed(1) + 's';
+      if (s >= MAX_VOICE) stopRec();
+    }, 100);
+  }
+  function stopRec() {
+    if (rec.stopping) return;
+    rec.stopping = true;
+    clearInterval(rec.timer); rec.timer = null;
+    $('recbar').classList.add('hidden');
+    $('btn-mic').classList.remove('rec');
+    try { if (rec.mr && rec.mr.state !== 'inactive') rec.mr.stop(); } catch (e) {}
+    try { if (rec.stream) rec.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+  }
+  async function onRecStop() {
+    var blob = new Blob(rec.chunks, { type: (rec.mr && rec.mr.mimeType) || 'audio/webm' });
+    rec.chunks = [];
+    if (!blob.size) { fail('Nothing was recorded.'); return; }
+    var meta, bytes;
+    try {
+      var w = await toWav(blob);
+      bytes = w.bytes; meta = { mtype: 'aud', dur: w.dur, mime: 'audio/wav' };
+    } catch (e) {
+      bytes = new Uint8Array(await blob.arrayBuffer());
+      meta = { mtype: 'aud', dur: (Date.now() - rec.t0) / 1000, mime: blob.type || 'audio/webm' };
+    }
+    var ui = makeMediaBubble('me', {});
+    setProg(ui, 0.02);
+    var ok = await sendMedia(bytes, meta, ui);
+    if (ok) renderMedia(ui, meta, new Blob([bytes], { type: meta.mime }));
+    else ui.el.remove();
+  }
+
+  // ── photo flow ──────────────────────────────────────────────────────────
+  $('photo-input').addEventListener('change', async function () {
+    var file = this.files && this.files[0];
+    this.value = '';
+    if (!file) return;
+    fail('');
+    var ui = makeMediaBubble('me', {});
+    setProg(ui, 0.02);
+    try {
+      var res = await compressImage(file);
+      var ok = await sendMedia(res.bytes, { mtype: 'img', w: res.w, h: res.h, mime: res.mime }, ui);
+      if (ok) renderMedia(ui, { mtype: 'img' }, new Blob([res.bytes], { type: 'image/jpeg' }));
+      else ui.el.remove();
+    } catch (e) { ui.el.remove(); fail(String(e.message || e)); }
+  });
+
+  // ── UI wiring ───────────────────────────────────────────────────────────
   try {
-    var saved = localStorage.getItem('dxw-theme');
+    var saved = localStorage.getItem('dxx-theme');
     if (saved) document.documentElement.setAttribute('data-theme', saved);
   } catch (e) {}
-  themeBtn.addEventListener('click', function () {
-    var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  $('theme').addEventListener('click', function () {
+    var next = document.documentElement.getAttribute('data-theme') === 'void' ? 'paper' : 'void';
     document.documentElement.setAttribute('data-theme', next);
-    try { localStorage.setItem('dxw-theme', next); } catch (e) {}
+    try { localStorage.setItem('dxx-theme', next); } catch (e) {}
   });
 
   $('btn-create').addEventListener('click', function () {
     fail('');
-    if (!subtleOk()) { fail('This browser cannot encrypt here. Open the page over https and try again.'); return; }
+    if (!subtleOk()) { fail('This browser cannot encrypt here. Open the page over https.'); return; }
     room = hex(8);
     keyBytes = crypto.getRandomValues(new Uint8Array(32));
     keyCache = null;
     var link = inviteLink();
-    $('invite-link').value = link;
+    $('invite').value = link;
     $('btn-share').href = 'https://wa.me/?text=' + encodeURIComponent(link);
     $('copy-note').textContent = '';
+    $('copy-note').className = 'note';
     location.hash = 'r=' + room + '&k=' + b64u(keyBytes);
-    show('screen-created');
+    show('s-created');
+    $('sub').textContent = 'channel // armed';
   });
 
   async function copyLink() {
@@ -522,25 +1077,28 @@
     try { await navigator.clipboard.writeText(link); ok = true; } catch (e) {}
     if (!ok) {
       try {
-        var f = $('invite-link');
+        var f = $('invite');
         if (f && !f.classList.contains('hidden')) { f.focus(); f.select(); ok = document.execCommand('copy'); }
       } catch (e) {}
     }
-    $('copy-note').textContent = ok ? 'Link copied. Send it to the other device.' : 'Copy did not work here. Select the link above and copy it.';
+    var note = $('copy-note');
+    if (note) {
+      note.textContent = ok ? 'copied — send it to the other device' : 'copy blocked here. select the link and copy it by hand.';
+      note.className = 'note ' + (ok ? 'ok' : 'bad');
+    }
     return ok;
   }
   $('btn-copy').addEventListener('click', copyLink);
   $('btn-copy2').addEventListener('click', copyLink);
-  $('btn-open-chat').addEventListener('click', function () { startSession(room, keyBytes); });
+  $('btn-open').addEventListener('click', function () { startSession(room, keyBytes); });
 
-  $('btn-join').addEventListener('click', function () { fail(''); show('screen-join'); $('join-input').focus(); });
-  $('btn-back').addEventListener('click', function () { show('screen-home'); });
-
+  $('btn-join').addEventListener('click', function () { fail(''); show('s-join'); $('join-input').focus(); });
+  $('btn-back').addEventListener('click', function () { show('s-home'); });
   function doJoin() {
     fail('');
     var parsed = parseInvite($('join-input').value);
-    if (!parsed) { fail('That does not look like a Device X invite link. Paste the whole link.'); return; }
-    if (!subtleOk()) { fail('This browser cannot decrypt here. Open the page over https and try again.'); return; }
+    if (!parsed) { fail('That is not a Device X invite link. Paste the whole thing.'); return; }
+    if (!subtleOk()) { fail('This browser cannot decrypt here. Open the page over https.'); return; }
     location.hash = 'r=' + parsed.room + '&k=' + b64u(parsed.key);
     startSession(parsed.room, parsed.key);
   }
@@ -553,21 +1111,35 @@
     var text = input.value.trim();
     if (!text) return;
     input.value = '';
-    var sent = await send('msg', text);
-    if (sent) { bubble('me', text, Date.now()); fail(''); }
-    else { fail('No relay is connected, so that message was not sent. Try again in a moment.'); input.value = text; }
+    var sent = await send('msg', { text: text.slice(0, 4000) });
+    if (sent) { bubble('me', text.slice(0, 4000), Date.now()); fail(''); }
+    else { fail('No relay is connected, so that did not send. Try again in a moment.'); input.value = text; }
   });
 
+  $('btn-photo').addEventListener('click', function () { $('photo-input').click(); });
+  $('btn-mic').addEventListener('click', function () {
+    if (rec.mr && rec.mr.state === 'recording') stopRec(); else startRec();
+  });
+
+  $('btn-call').addEventListener('click', function () { startCall(false); });
+  $('btn-vcall').addEventListener('click', function () { startCall(true); });
+  $('btn-take').addEventListener('click', acceptCall);
+  $('btn-mute').addEventListener('click', toggleMute);
+  $('btn-cam').addEventListener('click', toggleCam);
+  $('btn-hang').addEventListener('click', function () { endCall(true); });
+  $('lightbox').addEventListener('click', function () { $('lightbox').classList.add('hidden'); $('lightbox-img').src = ''; });
+
   $('btn-leave').addEventListener('click', function () {
-    send('bye', null);
+    send('bye');
+    if (call.active) endCall(true);
     if (relay) relay.stop();
     relay = null; peer = null; room = null; keyBytes = null; keyCache = null;
     history.replaceState(null, '', location.pathname);
     $('log').innerHTML = ''; msgs = 0;
-    show('screen-home');
+    show('s-home');
+    $('sub').textContent = 'channel // sealed';
   });
 
-  // deep link: an invite opens straight into the chat, and a pasted link works in the same tab
   function fromHash() {
     var parsed = parseInvite(location.hash.replace(/^#/, ''));
     if (parsed && subtleOk() && parsed.room !== room) startSession(parsed.room, parsed.key);
@@ -575,19 +1147,67 @@
   window.addEventListener('hashchange', fromHash);
   fromHash();
 
-  // test hook (used by automated checks, harmless in production)
+  // ── test hooks (used by automated checks; harmless in production) ───────
+  function b64ToBytes(dataUrl) {
+    var b64 = String(dataUrl).split(',')[1] || '';
+    var bin = atob(b64), arr = new Uint8Array(bin.length), i;
+    for (i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
+  function toneWav(seconds) {
+    var rate = 16000, n = Math.round(rate * seconds), s = new Float32Array(n);
+    for (var i = 0; i < n; i++) s[i] = Math.sin(2 * Math.PI * 440 * i / rate) * 0.25;
+    return encodeWav(s, rate);
+  }
   window.__dx = {
     state: function () {
       return {
-        screen: ['home', 'created', 'join', 'chat'].filter(function (s) { return !$('screen-' + s).classList.contains('hidden'); })[0],
+        screen: ['s-home', 's-created', 's-join', 's-chat'].filter(function (s) { return !$(s).classList.contains('hidden'); })[0],
         relaysUp: relay ? relay.upCount() : 0,
         peerOnline: !!(peer && Date.now() - peerSeen < 45000),
         messages: Array.prototype.map.call(document.querySelectorAll('.msg'), function (m) {
-          return (m.className.replace('msg ', '')) + ': ' + m.textContent;
-        })
+          return (m.className.replace('msg ', '')) + ': ' + m.textContent.slice(0, 120);
+        }),
+        media: Array.prototype.map.call(document.querySelectorAll('.msg img.shot'), function (i) { return i.naturalWidth + 'x' + i.naturalHeight; }),
+        voices: document.querySelectorAll('.msg .voice').length,
+        call: call.active ? { video: call.video, incoming: call.incoming, state: call.pc ? call.pc.connectionState : 'none' } : null
       };
     },
-    invite: function () { return inviteLink(); }
+    invite: function () { return inviteLink(); },
+    sendText: function (t) { return send('msg', { text: t }); },
+    sendPhotoB64: async function (dataUrl) {
+      var bytes = b64ToBytes(dataUrl);
+      var ui = makeMediaBubble('me', {});
+      var ok = await sendMedia(bytes, { mtype: 'img', mime: 'image/jpeg' }, ui);
+      if (ok) renderMedia(ui, { mtype: 'img' }, new Blob([bytes], { type: 'image/jpeg' }));
+      return ok;
+    },
+    sendTone: async function (seconds) {
+      var bytes = toneWav(seconds || 2);
+      var ui = makeMediaBubble('me', {});
+      var ok = await sendMedia(bytes, { mtype: 'aud', dur: seconds || 2, mime: 'audio/wav' }, ui);
+      if (ok) renderMedia(ui, { mtype: 'aud', dur: seconds || 2 }, new Blob([bytes], { type: 'audio/wav' }));
+      return ok;
+    },
+    callAudio: function () { return startCall(false); },
+    callVideo: function () { return startCall(true); },
+    answer: function () { return acceptCall(); },
+    hangup: function () { return endCall(true); },
+    forceRelay: function (on) { relayOnly = !!on; },
+    pcState: function () { return call.pc ? call.pc.connectionState : 'none'; },
+    stats: async function () {
+      if (!call.pc) return null;
+      var out = { bytesReceived: 0, bytesSent: 0, pair: '', candidates: [] };
+      var stats = await call.pc.getStats();
+      stats.forEach(function (r) {
+        if (r.type === 'inbound-rtp') out.bytesReceived += r.bytesReceived || 0;
+        if (r.type === 'outbound-rtp') out.bytesSent += r.bytesSent || 0;
+        if (r.type === 'candidate-pair' && r.state === 'succeeded') out.pair = r.localCandidateId + '->' + r.remoteCandidateId;
+        if (r.type === 'local-candidate' || r.type === 'remote-candidate') out.candidates.push((r.candidateType || '') + ':' + (r.protocol || ''));
+      });
+      return out;
+    },
+    iceCount: function () { return call.pendingIce.length; }
   };
 })();
 </script>
