@@ -15,6 +15,22 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>try{var t=localStorage.getItem('dx-theme')||'dark';document.documentElement.dataset.theme=t;}catch(e){}</script>
+<style>
+  /* Web app call to action */
+  .web-cta{display:flex;align-items:center;gap:14px;width:min(100%,470px);margin:26px auto 22px;padding:15px 17px;
+    border-radius:16px;text-decoration:none;background:var(--accent-gradient);color:#fff;
+    box-shadow:0 16px 40px var(--accent-glow);transition:var(--transition-smooth);animation:fadeUp .9s var(--ease) .58s both}
+  .web-cta:hover{transform:translateY(-2px);box-shadow:0 22px 54px var(--accent-glow)}
+  .web-cta:active{transform:translateY(0)}
+  .web-cta-icon{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;
+    background:rgba(255,255,255,.2);font-size:18px;line-height:1}
+  .web-cta-copy{display:flex;flex-direction:column;gap:3px;text-align:left;min-width:0}
+  .web-cta-copy strong{font-size:1.02rem;font-weight:700;letter-spacing:.01em}
+  .web-cta-copy small{font-size:.8rem;line-height:1.35;opacity:.92}
+  .web-cta-go{margin-left:auto;flex:none;font-size:1.15rem;opacity:.92;transition:transform .4s var(--ease)}
+  .web-cta:hover .web-cta-go{transform:translateX(3px)}
+  @media (max-width:560px){.web-cta{margin-top:22px}}
+</style>
 </head>
 <body>
 
@@ -51,8 +67,17 @@
     <h1>Device X</h1>
     <p class="lede">Text your friends when they're nearby, over Bluetooth Low Energy or over Wi-Fi when it's there. No account, nothing to sign up for.</p>
 
+    <a href="devicex-web.html" class="web-cta">
+      <span class="web-cta-icon" aria-hidden="true">&#9672;</span>
+      <span class="web-cta-copy">
+        <strong>Open Device X Web</strong>
+        <small>Chat, photos, voice notes and calls in your browser. No install.</small>
+      </span>
+      <span class="web-cta-go" aria-hidden="true">&rarr;</span>
+    </a>
+
     <div class="btn-group">
-      <a href="https://github.com/mxdall/devicex-site/releases/download/v0.1.0/DeviceX-0.1.0.apk" class="btn btn-primary" rel="noopener">
+      <a href="https://github.com/mxdall/devicex-site/releases/download/v0.1.0/DeviceX-0.1.0.apk" class="btn btn-secondary" rel="noopener">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16"/></svg>
         Download APK
       </a>
