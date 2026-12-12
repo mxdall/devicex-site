@@ -821,7 +821,7 @@
     pc.onconnectionstatechange = function () {
       var s = pc.connectionState;
       if (s === 'connected') { callState('live', 'sealed peer link'); startTimer(); }
-      else if (s === 'failed') { callState('link failed', 'no direct path — see note'); setTimeout(function () { endCall(true); }, 1800); }
+      else if (s === 'failed') { callState('link failed', 'no direct path - try both devices on the same Wi-Fi'); setTimeout(function () { endCall(true); }, 1800); }
       else if (s === 'disconnected') { callState('link unstable', 'holding'); }
       else if (s === 'closed') { /* handled by endCall */ }
     };
