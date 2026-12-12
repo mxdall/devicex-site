@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Device X Web</title>
+<meta name="description" content="Text between two devices anywhere. No install. Messages are encrypted in your browser and carried by free public relays.">
+<meta name="theme-color" content="#faf9f7">
+<style>
+  :root {
+    --bg: #faf9f7;
+    --card: #ffffff;
+    --ink: #14161a;
+    --muted: #6b6f76;
+    --line: #e6e3dd;
+    --accent: #14161a;
+    --accent-ink: #ffffff;
+    --mine: #14161a;
+    --mine-ink: #ffffff;
+    --theirs: #f1efea;
+    --theirs-ink: #14161a;
+    --ok: #1f9d63;
+    --warn: #c9822a;
+    --bad: #c0392b;
+    --radius: 16px;
+  }
+  html[data-theme="dark"] {
+    --bg: #0e0f11;
+    --card: #16181c;
+    --ink: #f2f2f0;
+    --muted: #9aa0a8;
+    --line: #262a30;
+    --accent: #f2f2f0;
+    --accent-ink: #14161a;
+    --mine: #f2f2f0;
+    --mine-ink: #14161a;
+    --theirs: #23262b;
+    --theirs-ink: #f2f2f0;
+    --ok: #3ddc91;
+    --warn: #e0a24a;
+    --bad: #ff6b5e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color .28s ease, color .28s ease;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  .app { max-width: 560px; margin: 0 auto; padding: 20px 16px 40px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .mark {
+    width: 38px; height: 38px; border-radius: 11px; background: var(--ink); color: var(--bg);
+    display: grid; place-items: center; font-weight: 700; font-size: 13px; letter-spacing: .5px;
+  }
+  h1 { font-size: 19px; margin: 0; letter-spacing: -.2px; }
+  .sub { margin: 1px 0 0; font-size: 13px; color: var(--muted); }
+  .theme {
+    width: 52px; height: 30px; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
+    position: relative; cursor: pointer; padding: 0; transition: background-color .28s ease, border-color .28s ease;
+  }
+  .theme .knob {
+    position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--ink); transition: transform .3s cubic-bezier(.34,1.4,.64,1), background-color .28s ease;
+  }
+  html[data-theme="dark"] .theme .knob { transform: translateX(22px); }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px; margin-bottom: 14px; transition: background-color .28s ease, border-color .28s ease;
+  }
+  h2 { font-size: 17px; margin: 0 0 6px; letter-spacing: -.2px; }
+  .muted { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    border-radius: 12px; padding: 12px 16px; font-size: 15px; font-weight: 600; cursor: pointer;
+    text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: transform .12s ease, background-color .18s ease, border-color .18s ease, opacity .18s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.wide { width: 100%; margin-top: 12px; }
+  .btn.small { padding: 8px 12px; font-size: 13px; border-radius: 10px; }
+  .link-field {
+    width: 100%; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+    margin-bottom: 12px; word-break: break-all;
+  }
+  .note { font-size: 13px; color: var(--muted); margin: 10px 0 0; min-height: 18px; }
+  .chat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .chat-head h2 { margin: 0; }
+  .status { margin: 0; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); transition: background-color .3s ease; }
+  .dot.live { background: var(--ok); animation: pulse 2s infinite; }
+  .dot.bad { background: var(--bad); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  .log {
+    height: 46vh; min-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    padding: 6px 2px 10px; scroll-behavior: smooth;
+  }
+  .msg {
+    max-width: 82%; padding: 9px 12px; border-radius: 15px; font-size: 15px; line-height: 1.4;
+    word-wrap: break-word; overflow-wrap: anywhere; white-space: pre-wrap;
+    animation: rise .18s ease-out;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .msg.me { align-self: flex-end; background: var(--mine); color: var(--mine-ink); border-bottom-right-radius: 5px; }
+  .msg.them { align-self: flex-start; background: var(--theirs); color: var(--theirs-ink); border-bottom-left-radius: 5px; }
+  .msg.sys { align-self: center; background: none; color: var(--muted); font-size: 12.5px; padding: 2px; }
+  .stamp { display: block; font-size: 11px; opacity: .6; margin-top: 3px; }
+  .composer { display: flex; gap: 8px; }
+  .composer input {
+    flex: 1; min-width: 0; font-size: 16px; padding: 12px 14px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  .composer input:focus, .link-field:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .composer .send { padding: 12px 18px; }
+  .error { color: var(--bad); font-size: 14px; margin: 0 0 14px; }
+  .foot { margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .foot summary { cursor: pointer; }
+  .foot p { margin: 8px 0 0; }
+  .hidden { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">DX</span>
+      <div>
+        <h1>Device X Web</h1>
+        <p class="sub">Text between two devices, anywhere.</p>
+      </div>
+    </div>
+    <button id="theme" class="theme" type="button" aria-label="Switch light or dark">
+      <span class="knob" aria-hidden="true"></span>
+    </button>
+  </header>
+
+  <section id="screen-home" class="card">
+    <h2>Pair two devices</h2>
+    <p class="muted">Make an invite on one device, open the link on the other. Works over the internet. No install, no account.</p>
+    <div class="row">
+      <button id="btn-create" class="btn primary" type="button">Create an invite</button>
+      <button id="btn-join" class="btn" type="button">Join with an invite</button>
+    </div>
+  </section>
+
+  <section id="screen-created" class="card hidden">
+    <h2>Invite link ready</h2>
+    <p class="muted">Send this to the other device. Whoever has the link can join this chat, so share it with them only.</p>
+    <input id="invite-link" class="link-field" readonly aria-label="Invite link">
+    <div class="row">
+      <button id="btn-copy" class="btn primary" type="button">Copy link</button>
+      <a id="btn-share" class="btn" href="#" target="_blank" rel="noopener">Send on WhatsApp</a>
+    </div>
+    <p id="copy-note" class="note" aria-live="polite"></p>
+    <button id="btn-open-chat" class="btn wide" type="button">Open the chat</button>
+  </section>
+
+  <section id="screen-join" class="card hidden">
+    <h2>Join a chat</h2>
+    <p class="muted">Paste the invite link you were sent.</p>
+    <input id="join-input" class="link-field" placeholder="Paste invite link or code" aria-label="Invite link or code">
+    <div class="row">
+      <button id="btn-join-go" class="btn primary" type="button">Join</button>
+      <button id="btn-back" class="btn" type="button">Back</button>
+    </div>
+  </section>
+
+  <section id="screen-chat" class="card hidden">
+    <div class="chat-head">
+      <h2>Chat</h2>
+      <p class="status"><span id="dot" class="dot" aria-hidden="true"></span><span id="status-text">Starting</span></p>
+    </div>
+    <div id="log" class="log" aria-live="polite"></div>
+    <form id="composer" class="composer" autocomplete="off">
+      <input id="draft" placeholder="Message" enterkeyhint="send" aria-label="Message">
+      <button class="btn primary send" type="submit">Send</button>
+    </form>
+    <div class="row" style="margin-top:10px">
+      <button id="btn-copy2" class="btn small" type="button">Copy invite link</button>
+      <button id="btn-leave" class="btn small" type="button">Leave chat</button>
+    </div>
+  </section>
+
+  <p id="error" class="error hidden" role="alert"></p>
+
+  <footer class="foot">
+    <details>
+      <summary>How it works</summary>
+      <p>Your messages are encrypted in the browser with a key that only exists in the invite link. Free public MQTT relays carry the scrambled bytes between the two devices. The relays never store the chat. If the other device is offline when you send, that message is missed.</p>
+    </details>
+  </footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---- free public relays (no account, no key, no card) ----
+  var BROKERS = [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt',
+    'wss://mqtt-dashboard.com:8884/mqtt'
+  ];
+  var TOPIC_ROOT = 'devicex/v1/';
+
+  // ---- tiny helpers ----
+  function $(id) { return document.getElementById(id); }
+  function cat() {
+    var n = 0, i;
+    for (i = 0; i < arguments.length; i++) n += arguments[i].length;
+    var out = new Uint8Array(n), o = 0;
+    for (i = 0; i < arguments.length; i++) { out.set(arguments[i], o); o += arguments[i].length; }
+    return out;
+  }
+  function encLen(n) {
+    var b = [];
+    do { var d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; b.push(d); } while (n > 0);
+    return new Uint8Array(b);
+  }
+  function utf8(s) { return new TextEncoder().encode(s); }
+  function utf8Field(s) {
+    var b = utf8(s);
+    return cat(new Uint8Array([b.length >> 8, b.length & 255]), b);
+  }
+  function packet(type, flags, body) { return cat(new Uint8Array([(type << 4) | flags]), encLen(body.length), body); }
+  function hex(n) {
+    var b = crypto.getRandomValues(new Uint8Array(n)), s = '', i;
+    for (i = 0; i < b.length; i++) s += (b[i] + 256).toString(16).slice(1);
+    return s;
+  }
+  function b64u(bytes) {
+    var a = new Uint8Array(bytes), s = '', i;
+    for (i = 0; i < a.length; i++) s += String.fromCharCode(a[i]);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function unb64u(str) {
+    var s = String(str).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), a = new Uint8Array(bin.length), i;
+    for (i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return a;
+  }
+  function stamp(ts) {
+    var d = new Date(ts || Date.now());
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  // ---- encryption (AES-GCM, key lives only in the invite link) ----
+  var keyCache = null, keyBytes = null;
+  function subtleOk() { return !!(window.crypto && window.crypto.subtle); }
+  async function importKey(raw) {
+    if (!keyCache) keyCache = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+    return keyCache;
+  }
+  async function seal(obj) {
+    var k = await importKey(keyBytes);
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, utf8(JSON.stringify(obj)));
+    return b64u(cat(iv, new Uint8Array(ct)));
+  }
+  async function unseal(b64) {
+    var k = await importKey(keyBytes);
+    var buf = unb64u(b64);
+    var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, k, buf.slice(12));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+
+  // ---- MQTT over WebSocket, one link per broker ----
+  function Link(url, topic, hooks) {
+    this.url = url; this.topic = topic; this.hooks = hooks || {};
+    this.ws = null; this.buf = new Uint8Array(0); this.up = false;
+    this.stopped = false; this.retry = 0; this.timer = null; this.ping = null;
+  }
+  Link.prototype.start = function () { this.open(); };
+  Link.prototype.stop = function () {
+    this.stopped = true;
+    clearTimeout(this.timer); clearInterval(this.ping);
+    try { if (this.ws) this.ws.close(); } catch (e) {}
+  };
+  Link.prototype.open = function () {
+    var self = this;
+    if (self.stopped) return;
+    var ws;
+    try { ws = new WebSocket(self.url, 'mqtt'); } catch (e) { self.again(); return; }
+    ws.binaryType = 'arraybuffer';
+    self.ws = ws;
+    ws.onopen = function () {
+      ws.send(packet(1, 0, cat(utf8Field('MQTT'), new Uint8Array([4, 2, 0, 60]), utf8Field('dxw-' + hex(4)))));
+    };
+    ws.onmessage = function (ev) { self.feed(new Uint8Array(ev.data)); };
+    ws.onclose = function () {
+      var was = self.up; self.up = false;
+      clearInterval(self.ping); self.ping = null;
+      if (was && self.hooks.onDown) self.hooks.onDown();
+      self.again();
+    };
+    ws.onerror = function () {};
+  };
+  Link.prototype.again = function () {
+    var self = this;
+    if (self.stopped) return;
+    var delay = Math.min(12000, 800 * Math.pow(1.8, self.retry++));
+    clearTimeout(self.timer);
+    self.timer = setTimeout(function () { self.open(); }, delay);
+  };
+  Link.prototype.feed = function (chunk) {
+    this.buf = cat(this.buf, chunk);
+    for (;;) {
+      if (this.buf.length < 2) return;
+      var mult = 1, len = 0, i = 1, b;
+      do {
+        if (i >= this.buf.length) return;
+        b = this.buf[i++]; len += (b & 127) * mult; mult *= 128;
+      } while (b & 128);
+      if (this.buf.length < i + len) return;
+      var head = this.buf[0], body = this.buf.slice(i, i + len);
+      this.buf = this.buf.slice(i + len);
+      this.handle(head >> 4, head & 15, body);
+    }
+  };
+  Link.prototype.handle = function (type, flags, body) {
+    var self = this;
+    if (type === 2) {                                   // CONNACK
+      if (body[1] === 0) {
+        self.up = true; self.retry = 0;
+        self.ws.send(packet(8, 2, cat(new Uint8Array([0, 1]), utf8Field(self.topic), new Uint8Array([0]))));
+        self.ping = setInterval(function () {
+          try { if (self.ws && self.ws.readyState === 1) self.ws.send(new Uint8Array([192, 0])); } catch (e) {}
+        }, 40000);
+        if (self.hooks.onUp) self.hooks.onUp();
+      }
+    } else if (type === 3) {                            // PUBLISH
+      var tl = (body[0] << 8) | body[1];
+      var off = 2 + tl;
+      if (((flags >> 1) & 3) > 0) off += 2;
+      var payload = new TextDecoder().decode(body.slice(off));
+      if (self.hooks.onData) self.hooks.onData(payload);
+    }
+  };
+  Link.prototype.publish = function (text) {
+    if (!this.up || !this.ws || this.ws.readyState !== 1) return false;
+    try {
+      this.ws.send(packet(3, 0, cat(utf8Field(this.topic), utf8(text))));
+      return true;
+    } catch (e) { return false; }
+  };
+
+  function Relay(topic, onData, onState) {
+    var self = this;
+    this.topic = topic; this.onData = onData; this.onState = onState || function () {};
+    this.links = BROKERS.map(function (url) {
+      return new Link(url, topic, {
+        onUp: function () { self.onState(); },
+        onDown: function () { self.onState(); },
+        onData: function (payload) { self.onData(payload); }
+      });
+    });
+  }
+  Relay.prototype.start = function () { this.links.forEach(function (l) { l.start(); }); };
+  Relay.prototype.stop = function () { this.links.forEach(function (l) { l.stop(); }); };
+  Relay.prototype.upCount = function () { return this.links.filter(function (l) { return l.up; }).length; };
+  Relay.prototype.publish = function (text) {
+    var n = 0;
+    this.links.forEach(function (l) { if (l.publish(text)) n++; });
+    return n;
+  };
+
+  // ---- app state ----
+  var me = hex(4);
+  var room = null, relay = null, peer = null, peerSeen = 0, hiSent = 0;
+  var seen = Object.create(null), msgs = 0;
+
+  function show(id) {
+    ['screen-home', 'screen-created', 'screen-join', 'screen-chat'].forEach(function (s) {
+      $(s).classList.toggle('hidden', s !== id);
+    });
+  }
+  function fail(text) {
+    var el = $('error');
+    el.textContent = text || '';
+    el.classList.toggle('hidden', !text);
+  }
+  function baseUrl() {
+    // works for https hosting and for a file opened straight from disk (where origin is null)
+    return location.href.split('#')[0].split('?')[0];
+  }
+  function inviteLink() {
+    return baseUrl() + '#r=' + room + '&k=' + b64u(keyBytes);
+  }
+  function parseInvite(text) {
+    var s = String(text || '').trim();
+    if (!s) return null;
+    var r = /(?:^|[#?&])r=([0-9a-f]{8,32})/i.exec(s);
+    var k = /(?:^|[#?&])k=([A-Za-z0-9_-]{16,64})/i.exec(s);
+    if (!r || !k) {
+      var pair = /^([0-9a-f]{8,32})[.:]([A-Za-z0-9_-]{16,64})$/i.exec(s);
+      if (pair) { r = [null, pair[1]]; k = [null, pair[2]]; } else return null;
+    }
+    try {
+      var bytes = unb64u(k[1]);
+      if (bytes.length !== 32) return null;
+      return { room: r[1].toLowerCase(), key: bytes };
+    } catch (e) { return null; }
+  }
+
+  function bubble(kind, text, at) {
+    var el = document.createElement('div');
+    el.className = 'msg ' + kind;
+    el.textContent = text;
+    if (kind !== 'sys') {
+      var s = document.createElement('span');
+      s.className = 'stamp';
+      s.textContent = stamp(at);
+      el.appendChild(s);
+    }
+    var log = $('log');
+    log.appendChild(el);
+    msgs++;
+    if (msgs > 300) { log.removeChild(log.firstChild); msgs--; }
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function paintStatus() {
+    if (!relay) return;
+    var up = relay.upCount();
+    var dot = $('dot'), text = $('status-text');
+    dot.classList.remove('live', 'bad');
+    if (!up) {
+      dot.classList.add('bad');
+      text.textContent = 'No relay yet, retrying';
+    } else if (peer && Date.now() - peerSeen < 45000) {
+      dot.classList.add('live');
+      text.textContent = 'Other device online';
+    } else {
+      text.textContent = 'Waiting for the other device';
+    }
+  }
+
+  async function onWire(payload) {
+    var data;
+    try { data = await unseal(payload); } catch (e) { return; }
+    if (!data || !data.from || data.from === me) return;
+    if (data.id && seen[data.id]) return;
+    if (data.id) seen[data.id] = 1;
+    peer = data.from; peerSeen = Date.now();
+    if (data.kind === 'hi') {
+      paintStatus();
+      if (Date.now() - hiSent > 4000) send('hi', null);
+      return;
+    }
+    if (data.kind === 'bye') { paintStatus(); return; }
+    if (data.kind === 'msg' && data.text) {
+      bubble('them', String(data.text).slice(0, 2000), data.ts);
+      paintStatus();
+    }
+  }
+
+  async function send(kind, text) {
+    if (!relay) return false;
+    var body = { v: 1, id: hex(8), from: me, kind: kind, ts: Date.now() };
+    if (text != null) body.text = text;
+    var sealed;
+    try { sealed = await seal(body); } catch (e) { fail('Could not encrypt that message.'); return false; }
+    return relay.publish(sealed) > 0;
+  }
+
+  function startSession(r, key) {
+    room = r; keyBytes = key; keyCache = null;
+    relay = new Relay(TOPIC_ROOT + room, onWire, function () { paintStatus(); });
+    relay.start();
+    show('screen-chat');
+    bubble('sys', 'Chat ready. Messages are encrypted before they leave this device.');
+    paintStatus();
+    send('hi', null);
+    setInterval(paintStatus, 2000);
+    // keep saying hello until the other device answers, and keep presence fresh afterwards
+    setInterval(function () {
+      if (!relay) return;
+      if (!peer || Date.now() - peerSeen > 20000) send('hi', null);
+    }, 9000);
+  }
+
+  // ---- UI wiring ----
+  var themeBtn = $('theme');
+  try {
+    var saved = localStorage.getItem('dxw-theme');
+    if (saved) document.documentElement.setAttribute('data-theme', saved);
+  } catch (e) {}
+  themeBtn.addEventListener('click', function () {
+    var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('dxw-theme', next); } catch (e) {}
+  });
+
+  $('btn-create').addEventListener('click', function () {
+    fail('');
+    if (!subtleOk()) { fail('This browser cannot encrypt here. Open the page over https and try again.'); return; }
+    room = hex(8);
+    keyBytes = crypto.getRandomValues(new Uint8Array(32));
+    keyCache = null;
+    var link = inviteLink();
+    $('invite-link').value = link;
+    $('btn-share').href = 'https://wa.me/?text=' + encodeURIComponent(link);
+    $('copy-note').textContent = '';
+    location.hash = 'r=' + room + '&k=' + b64u(keyBytes);
+    show('screen-created');
+  });
+
+  async function copyLink() {
+    var link = inviteLink();
+    var ok = false;
+    try { await navigator.clipboard.writeText(link); ok = true; } catch (e) {}
+    if (!ok) {
+      try {
+        var f = $('invite-link');
+        if (f && !f.classList.contains('hidden')) { f.focus(); f.select(); ok = document.execCommand('copy'); }
+      } catch (e) {}
+    }
+    $('copy-note').textContent = ok ? 'Link copied. Send it to the other device.' : 'Copy did not work here. Select the link above and copy it.';
+    return ok;
+  }
+  $('btn-copy').addEventListener('click', copyLink);
+  $('btn-copy2').addEventListener('click', copyLink);
+  $('btn-open-chat').addEventListener('click', function () { startSession(room, keyBytes); });
+
+  $('btn-join').addEventListener('click', function () { fail(''); show('screen-join'); $('join-input').focus(); });
+  $('btn-back').addEventListener('click', function () { show('screen-home'); });
+
+  function doJoin() {
+    fail('');
+    var parsed = parseInvite($('join-input').value);
+    if (!parsed) { fail('That does not look like a Device X invite link. Paste the whole link.'); return; }
+    if (!subtleOk()) { fail('This browser cannot decrypt here. Open the page over https and try again.'); return; }
+    location.hash = 'r=' + parsed.room + '&k=' + b64u(parsed.key);
+    startSession(parsed.room, parsed.key);
+  }
+  $('btn-join-go').addEventListener('click', doJoin);
+  $('join-input').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doJoin(); } });
+
+  $('composer').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var input = $('draft');
+    var text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    var sent = await send('msg', text);
+    if (sent) { bubble('me', text, Date.now()); fail(''); }
+    else { fail('No relay is connected, so that message was not sent. Try again in a moment.'); input.value = text; }
+  });
+
+  $('btn-leave').addEventListener('click', function () {
+    send('bye', null);
+    if (relay) relay.stop();
+    relay = null; peer = null; room = null; keyBytes = null; keyCache = null;
+    history.replaceState(null, '', location.pathname);
+    $('log').innerHTML = ''; msgs = 0;
+    show('screen-home');
+  });
+
+  // deep link: an invite opens straight into the chat, and a pasted link works in the same tab
+  function fromHash() {
+    var parsed = parseInvite(location.hash.replace(/^#/, ''));
+    if (parsed && subtleOk() && parsed.room !== room) startSession(parsed.room, parsed.key);
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+
+  // test hook (used by automated checks, harmless in production)
+  window.__dx = {
+    state: function () {
+      return {
+        screen: ['home', 'created', 'join', 'chat'].filter(function (s) { return !$('screen-' + s).classList.contains('hidden'); })[0],
+        relaysUp: relay ? relay.upCount() : 0,
+        peerOnline: !!(peer && Date.now() - peerSeen < 45000),
+        messages: Array.prototype.map.call(document.querySelectorAll('.msg'), function (m) {
+          return (m.className.replace('msg ', '')) + ': ' + m.textContent;
+        })
+      };
+    },
+    invite: function () { return inviteLink(); }
+  };
+})();
+</script>
+</body>
+</html>
