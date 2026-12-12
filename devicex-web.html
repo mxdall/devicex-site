@@ -226,6 +226,30 @@
   .foot p { margin: 10px 0 0; line-height: 1.7; }
   .hidden { display: none !important; }
   body.oncall { overflow: hidden; }
+  .msg .body.img { position: relative; }
+  .msg.selected .body { box-shadow: 0 0 0 1px var(--accent-line), 0 0 18px -8px var(--accent); }
+  .quote {
+    border-left: 2px solid var(--line); padding: 1px 0 1px 8px; margin: 0 0 7px;
+    font-size: 11.5px; line-height: 1.45; color: var(--dim);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .msg.me .quote { border-left-color: var(--accent-line); }
+  .msg.them .quote { border-left-color: var(--peer-line); }
+  .expand {
+    position: absolute; right: 8px; bottom: 8px; width: 28px; height: 28px; display: grid; place-items: center;
+    border: 1px solid var(--accent-line); background: rgba(0,0,0,.5); color: var(--accent);
+    border-radius: 2px; font-size: 13px; cursor: pointer; line-height: 1;
+  }
+  .replybar {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin: 0 0 8px;
+    border: 1px solid var(--line); border-left: 2px solid var(--accent-line); background: var(--accent-soft);
+    animation: rise .18s ease-out;
+  }
+  .replybar-copy { min-width: 0; flex: 1; }
+  .replybar-label { display: block; font-size: 9px; letter-spacing: .22em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
+  .replybar-text { display: block; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .replybar-x { flex: none; width: 26px; height: 26px; border: 1px solid var(--line); background: transparent; color: var(--dim); border-radius: 2px; cursor: pointer; font-size: 10px; }
+  .replybar-x:active { transform: scale(.94); }
   .err { border: 1px solid rgba(255,107,107,.35); background: rgba(255,107,107,.07); color: var(--bad); font-size: 12px; padding: 10px 12px; margin: 0 0 12px; border-radius: 2px; }
   .err:empty { display: none; }
   .scan { position: fixed; left: 0; right: 0; height: 140px; top: -160px; z-index: 0; pointer-events: none;
@@ -319,6 +343,10 @@
     </div>
     <p class="status" style="margin-bottom:10px"><span id="dot" class="dot" aria-hidden="true"></span><span id="status-text">linking</span></p>
     <div id="log" class="log" aria-live="polite"></div>
+    <div id="replybar" class="replybar hidden">
+      <div class="replybar-copy"><span class="replybar-label">replying to</span><span id="replybar-text" class="replybar-text"></span></div>
+      <button id="btn-reply-cancel" class="replybar-x" type="button" aria-label="Cancel reply">&#10005;</button>
+    </div>
     <div id="recbar" class="recbar hidden"><span class="dot" aria-hidden="true"></span> recording<span class="t" id="rec-time">0.0s</span></div>
     <form id="composer" class="composer" autocomplete="off">
       <button id="btn-photo" class="iconbtn" type="button" title="Send a photo" aria-label="Send a photo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.7l1.2-1.7h6.9L16.5 6h2A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.2" r="3.2"/></svg></button>
@@ -504,6 +532,7 @@
   var me = hex(4);
   var room = null, relay = null, peer = null, peerSeen = 0, hiSent = 0;
   var seen = Object.create(null), msgs = 0;
+  var peerTyping = 0, typingSent = 0;
   var inbox = Object.create(null);   // media transfers in flight
 
   function show(id) {
@@ -531,7 +560,16 @@
   }
 
   function scrollLog() { var l = $('log'); l.scrollTop = l.scrollHeight; }
-  function bubble(kind, text, at, id) {
+  function quoteEl(re) {
+    var q = document.createElement('div');
+    q.className = 'quote';
+    if (re.k === 'img') q.textContent = 'photo';
+    else if (re.k === 'aud') q.textContent = 'voice note' + (re.d ? ' \u00b7 ' + mmss(re.d) : '');
+    else q.textContent = String(re.s || '').slice(0, 140);
+    return q;
+  }
+
+  function bubble(kind, text, at, id, re) {
     var el = document.createElement('div');
     el.className = 'msg ' + kind;
     if (kind === 'sys') {
@@ -539,7 +577,10 @@
     } else {
       var body = document.createElement('div');
       body.className = 'body';
-      body.textContent = text;
+      if (re) body.appendChild(quoteEl(re));
+      var line = document.createElement('span');
+      line.textContent = text;
+      body.appendChild(line);
       el.appendChild(body);
       var s = document.createElement('span');
       s.className = 'stamp';
@@ -548,7 +589,11 @@
       t.className = 'tick';
       s.appendChild(t);
       el.appendChild(s);
-      if (id) { el.dataset.id = id; out[id] = el; }
+      if (id) {
+        el.dataset.id = id; out[id] = el;
+        el.dataset.k = 'text';
+        el.dataset.s = String(text || '');
+      }
     }
     var log = $('log');
     log.appendChild(el);
@@ -564,6 +609,7 @@
     var dot = $('dot'), text = $('status-text');
     dot.classList.remove('live', 'bad');
     if (!up) { dot.classList.add('bad'); text.textContent = 'relay down — retrying'; }
+    else if (peerTyping && Date.now() - peerTyping < 4000) { dot.classList.add('live'); text.textContent = 'the other device is typing'; }
     else if (peer && Date.now() - peerSeen < 45000) { dot.classList.add('live'); text.textContent = 'other device online'; }
     else { text.textContent = 'waiting for the other device'; }
   }
@@ -588,9 +634,13 @@
 
     switch (data.kind) {
       case 'hi': paintStatus(); if (Date.now() - hiSent > 4000) send('hi'); return;
-      case 'bye': paintStatus(); return;
+      case 'bye': peerTyping = 0; paintStatus(); return;
       case 'msg':
-        if (data.text) { bubble('them', String(data.text).slice(0, 4000), data.ts, data.id); ackReceipt(data.id); paintStatus(); }
+        if (data.text) { peerTyping = 0; bubble('them', String(data.text).slice(0, 4000), data.ts, data.id, data.re); ackReceipt(data.id); paintStatus(); }
+        return;
+      case 'typing':
+        peerTyping = data.on ? Date.now() : 0;
+        paintStatus();
         return;
       case 'ack':
         if (data.mid && out[data.mid]) setTick(out[data.mid], data.state);
@@ -665,7 +715,7 @@
     t.className = 'tick';
     s.appendChild(t);
     el.appendChild(s);
-    if (id) { el.dataset.id = id; out[id] = el; }
+    if (id) { el.dataset.id = id; if (side === 'me') out[id] = el; }
     var prog = document.createElement('div');
     prog.className = 'prog';
     var bar = document.createElement('i');
@@ -678,11 +728,11 @@
   }
   function setProg(ui, frac) { if (ui && ui.bar) ui.bar.style.width = Math.round(frac * 100) + '%'; }
 
-  async function sendMedia(bytes, meta, ui, msgId) {
+  async function sendMedia(bytes, meta, ui, msgId, re) {
     if (!relay || relay.upCount() === 0) { fail('No relay is connected, so that did not send.'); return false; }
     var mid = hex(6);
     var n = Math.max(1, Math.ceil(bytes.length / CHUNK));
-    await send('media', { mid: mid, mtype: meta.mtype, total: bytes.length, n: n, w: meta.w || 0, h: meta.h || 0, dur: meta.dur || 0, mime: meta.mime || '' }, msgId);
+    await send('media', { mid: mid, mtype: meta.mtype, total: bytes.length, n: n, w: meta.w || 0, h: meta.h || 0, dur: meta.dur || 0, mime: meta.mime || '', re: re || null }, msgId);
     for (var i = 0; i < n; i++) {
       var slice = bytes.subarray(i * CHUNK, Math.min(bytes.length, (i + 1) * CHUNK));
       var ok = await send('chunk', { mid: mid, i: i, d: b64u(slice) });
@@ -696,7 +746,8 @@
 
   function onMediaStart(d) {
     if (!d || !d.mid || !d.n) return;
-    var ui = makeMediaBubble('them', d);
+    var ui = makeMediaBubble('them', d, d.id);
+    if (d.re) ui.body.insertBefore(quoteEl(d.re), ui.body.firstChild);
     inbox[d.mid] = { meta: d, parts: new Array(d.n), got: 0, ui: ui };
     setProg(ui, 0);
     paintStatus();
@@ -722,14 +773,27 @@
   function renderMedia(ui, meta, blob) {
     var url = URL.createObjectURL(blob);
     ui.prog.remove();
+    ui.el.dataset.k = meta.mtype === 'img' ? 'img' : 'aud';
+    ui.el.dataset.d = meta.dur || 0;
+    ui.el.dataset.s = meta.mtype === 'img' ? 'photo' : 'voice note';
     if (meta.mtype === 'img') {
       ui.body.classList.add('img');
       var img = document.createElement('img');
       img.className = 'shot';
       img.alt = 'photo';
       img.src = url;
-      img.addEventListener('click', function () { $('lightbox-img').src = url; $('lightbox').classList.remove('hidden'); });
       ui.body.appendChild(img);
+      var ex = document.createElement('button');
+      ex.className = 'expand';
+      ex.type = 'button';
+      ex.textContent = '\u2921';
+      ex.setAttribute('aria-label', 'Open photo full size');
+      ex.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        $('lightbox-img').src = url;
+        $('lightbox').classList.remove('hidden');
+      });
+      ui.body.appendChild(ex);
     } else {
       var wrap = document.createElement('div');
       wrap.className = 'voice';
@@ -753,7 +817,8 @@
       audio.preload = 'metadata';
       audio.addEventListener('loadedmetadata', function () { if (isFinite(audio.duration)) dur.textContent = mmss(audio.duration); });
       audio.addEventListener('ended', function () { wave.classList.remove('on'); play.textContent = '▶'; });
-      play.addEventListener('click', function () {
+      play.addEventListener('click', function (ev) {
+        ev.stopPropagation();
         if (audio.paused) { audio.play().then(function () { wave.classList.add('on'); play.textContent = '❚❚'; }).catch(function () { fail('This device cannot play that voice note.'); }); }
         else { audio.pause(); wave.classList.remove('on'); play.textContent = '▶'; }
       });
@@ -1072,10 +1137,12 @@
       meta = { mtype: 'aud', dur: (Date.now() - rec.t0) / 1000, mime: blob.type || 'audio/webm' };
     }
     var vid = hex(8);
+    var vre = replyPayload();
     var ui = makeMediaBubble('me', {}, vid);
+    if (vre) ui.body.insertBefore(quoteEl(vre), ui.body.firstChild);
     setProg(ui, 0.02);
-    var ok = await sendMedia(bytes, meta, ui, vid);
-    if (ok) { renderMedia(ui, meta, new Blob([bytes], { type: meta.mime })); setTick(ui.el, 'sent'); }
+    var ok = await sendMedia(bytes, meta, ui, vid, vre);
+    if (ok) { renderMedia(ui, meta, new Blob([bytes], { type: meta.mime })); setTick(ui.el, 'sent'); clearReply(); }
     else ui.el.remove();
   }
 
@@ -1086,15 +1153,42 @@
     if (!file) return;
     fail('');
     var pid = hex(8);
+    var pre = replyPayload();
     var ui = makeMediaBubble('me', {}, pid);
+    if (pre) ui.body.insertBefore(quoteEl(pre), ui.body.firstChild);
     setProg(ui, 0.02);
     try {
       var res = await compressImage(file);
-      var ok = await sendMedia(res.bytes, { mtype: 'img', w: res.w, h: res.h, mime: res.mime }, ui, pid);
-      if (ok) { renderMedia(ui, { mtype: 'img' }, new Blob([res.bytes], { type: 'image/jpeg' })); setTick(ui.el, 'sent'); }
+      var ok = await sendMedia(res.bytes, { mtype: 'img', w: res.w, h: res.h, mime: res.mime }, ui, pid, pre);
+      if (ok) { renderMedia(ui, { mtype: 'img' }, new Blob([res.bytes], { type: 'image/jpeg' })); setTick(ui.el, 'sent'); clearReply(); }
       else ui.el.remove();
     } catch (e) { ui.el.remove(); fail(String(e.message || e)); }
   });
+
+  // ── replying to a message ───────────────────────────────────────────────
+  var replyTo = null;
+  function replyLabel(re) {
+    if (re.k === 'img') return 'photo';
+    if (re.k === 'aud') return 'voice note' + (re.d ? ' \u00b7 ' + mmss(re.d) : '');
+    return String(re.s || '').slice(0, 80);
+  }
+  function setReply(m) {
+    if (!m || !m.dataset.id) return;
+    replyTo = { id: m.dataset.id, k: m.dataset.k || 'text', s: m.dataset.s || '', d: Number(m.dataset.d) || 0 };
+    $('replybar-text').textContent = replyLabel(replyTo);
+    $('replybar').classList.remove('hidden');
+    Array.prototype.forEach.call(document.querySelectorAll('.msg.selected'), function (x) { x.classList.remove('selected'); });
+    m.classList.add('selected');
+  }
+  function clearReply() {
+    replyTo = null;
+    $('replybar').classList.add('hidden');
+    $('replybar-text').textContent = '';
+    Array.prototype.forEach.call(document.querySelectorAll('.msg.selected'), function (x) { x.classList.remove('selected'); });
+  }
+  function replyPayload() {
+    return replyTo ? { id: replyTo.id, k: replyTo.k, s: String(replyTo.s || '').slice(0, 140), d: replyTo.d } : null;
+  }
 
   // ── UI wiring ───────────────────────────────────────────────────────────
   try {
@@ -1164,9 +1258,31 @@
     if (!text) return;
     input.value = '';
     var cid = hex(8);
-    var sent = await send('msg', { text: text.slice(0, 4000) }, cid);
-    if (sent) { setTick(bubble('me', text.slice(0, 4000), Date.now(), cid), 'sent'); fail(''); }
+    var re = replyPayload();
+    typingSent = 0;
+    send('typing', { on: false });
+    var sent = await send('msg', { text: text.slice(0, 4000), re: re }, cid);
+    if (sent) { setTick(bubble('me', text.slice(0, 4000), Date.now(), cid, re), 'sent'); clearReply(); fail(''); }
     else { fail('No relay is connected, so that did not send. Try again in a moment.'); input.value = text; }
+  });
+
+  $('log').addEventListener('click', function (e) {
+    if (e.target.closest('.vplay') || e.target.closest('.expand') || e.target.closest('audio')) return;
+    var m = e.target.closest('.msg');
+    if (!m || m.classList.contains('sys') || !m.dataset.id) return;
+    setReply(m);
+  });
+  $('btn-reply-cancel').addEventListener('click', clearReply);
+
+  // typing signal: on while they type, off the moment the field empties or the message goes
+  $('draft').addEventListener('input', function () {
+    var has = this.value.trim().length > 0;
+    if (has) {
+      if (Date.now() - typingSent > 1500) { typingSent = Date.now(); send('typing', { on: true }); }
+    } else {
+      typingSent = 0;
+      send('typing', { on: false });
+    }
   });
 
   $('btn-photo').addEventListener('click', function () { $('photo-input').click(); });
@@ -1188,6 +1304,8 @@
     if (relay) relay.stop();
     relay = null; peer = null; room = null; keyBytes = null; keyCache = null;
     history.replaceState(null, '', location.pathname);
+    clearReply();
+    send('typing', { on: false });
     $('log').innerHTML = ''; msgs = 0;
     show('s-home');
     $('sub').textContent = 'channel // sealed';
@@ -1230,6 +1348,12 @@
     sendText: function (t) { var id = hex(8); return send('msg', { text: t }, id).then(function (ok) { if (ok) setTick(bubble('me', t, Date.now(), id), 'sent'); return ok; }); },
     ticks: function () { return Array.prototype.map.call(document.querySelectorAll('.msg.me'), function (m) { return ((m.querySelector('.body') || {}).textContent || '') + ' => ' + ((m.querySelector('.tick') || {}).textContent || 'none'); }); },
     forceHidden: function (on) { forceHidden = !!on; if (!on) flushSeen(); },
+    tapMsg: function (i) { var m = document.querySelectorAll('#log .msg')[i]; if (m) m.click(); return !!m; },
+    replyState: function () { return { bar: !$('replybar').classList.contains('hidden'), text: $('replybar-text').textContent, target: replyTo && replyTo.id, kind: replyTo && replyTo.k }; },
+    sendReply: function (t) { var d = document.getElementById('draft'); d.value = t; document.getElementById('composer').dispatchEvent(new Event('submit', { cancelable: true })); },
+    typeIn: function (t) { var d = document.getElementById('draft'); d.value = t; d.dispatchEvent(new Event('input')); },
+    statusText: function () { return document.getElementById('status-text').textContent; },
+    quotes: function () { return Array.prototype.map.call(document.querySelectorAll('.quote'), function (q) { return q.textContent; }); },
     sendPhotoB64: async function (dataUrl) {
       var bytes = b64ToBytes(dataUrl);
       var id = hex(8);
