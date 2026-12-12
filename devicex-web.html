@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Device X</title>
-<meta name="description" content="A private channel between two devices. Text, photos, voice, calls. Encrypted in the browser, carried by free public relays.">
+<meta name="description" content="A private channel between two devices: text, photos, voice notes and calls. Names are optional. Everything is encrypted in the browser and carried by free public relays.">
 <meta name="theme-color" content="#06070a">
 <link rel="icon" href="data:,">
 <style>
@@ -312,9 +312,9 @@
   <section id="s-home" class="panel">
     <p class="tag">01 — pair</p>
     <h2>Two devices. One sealed channel.</h2>
-    <p class="muted">Make an invite here, open the link on the other device. Text, photos, voice, calls. <b>No install. No account. Nothing stored.</b></p>
+    <p class="muted">Pick a name so friends can find you, or make an invite link and skip names entirely. Text, photos, voice notes and calls. <b>No install, and no account with anyone but this browser.</b></p>
     <div class="row">
-      <button id="btn-account" class="btn primary" type="button"><span class="icon">◈</span> Sign in with a name</button>
+      <button id="btn-account" class="btn primary" type="button"><span class="icon">◈</span> Use a name</button>
     </div>
     <div class="row" style="margin-top:8px">
       <button id="btn-create" class="btn" type="button">Create invite</button>
@@ -338,7 +338,7 @@
   <section id="s-auth" class="panel hidden">
     <p class="tag">00 — identity</p>
     <h2 id="auth-title">Make a name</h2>
-    <p class="muted" id="auth-note">A name is just a label on a key that lives in this browser. The password locks that key on this device only; nobody checks it, because there is nobody to check it.</p>
+    <p class="muted" id="auth-note">A name is a label on a key pair made in this browser. Your password encrypts that key here and is never sent anywhere, so nobody can check it for you. Anyone can claim any name on the public relays, so a name is a claim, not proof: compare fingerprints with friends.</p>
     <input id="auth-name" class="code" placeholder="name, e.g. omaar" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false">
     <input id="auth-pass" class="code" type="password" placeholder="password" aria-label="Password" autocomplete="current-password">
     <p id="auth-err" class="note bad"></p>
@@ -409,7 +409,9 @@
   <footer class="foot">
     <details>
       <summary>How this works</summary>
-      <p>Everything is encrypted in your browser with a key that exists only in the invite link. Free public MQTT relays carry the scrambled bytes. Calls go device to device over WebRTC. The relays never see your words, photos, voice notes or calls. If the other device is offline when you send, that message is missed.</p>
+      <p>Everything you send is encrypted in your browser before it leaves. With an invite link the key exists only in that link; with a name, the key pair is made here and saved encrypted with your password. Free public MQTT relays carry the scrambled bytes and never see your words, photos, voice notes or calls. Calls go device to device over WebRTC.</p>
+      <p>Names are optional. A name is a claim, not proof: the signed name claim and your public keys sit on those public relays, so anyone can see which names exist, when you are online and roughly when you send something. Anyone can claim any name, including yours, so compare the fingerprint with your friend in person. Clearing this browser's data, or forgetting your password, loses the identity for good - there is nothing to recover it from.</p>
+      <p>If the other device is offline when you send, that message is missed.</p>
     </details>
   </footer>
 </main>
@@ -1141,7 +1143,7 @@
     $('acct-name').textContent = id.name;
     $('acct-fp').textContent = '';
     fingerprintOf(id).then(function (fp) { $('acct-fp').textContent = fp; });
-    $('acct-note').textContent = 'Anyone can publish any name on the public relays, so a name is a claim, not a proof. Compare the fingerprint above in person if it matters.';
+    $('acct-note').textContent = 'A name is a claim, not proof: anyone can publish any name on the public relays. Compare the fingerprint above with your friend in person. Clearing this browser data, or losing your password, loses this name for good.';
 
     var req = $('requests');
     req.innerHTML = '';
