@@ -183,6 +183,10 @@
   .msg.them .body { border-color: var(--peer-line); background: var(--peer-soft); }
   .msg.sys { align-self: center; max-width: 92%; text-align: center; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); padding: 3px 0; }
   .stamp { display: block; font-size: 9.5px; letter-spacing: .12em; color: var(--dim); margin-top: 5px; text-transform: uppercase; }
+  .tick { font-style: normal; margin-left: 6px; letter-spacing: .06em; color: var(--dim); opacity: .85; }
+  .tick.delivered { color: var(--ink); opacity: .6; }
+  .tick.seen { color: var(--accent); opacity: 1; }
+  .msg .stamp .tick:empty { display: none; }
   .msg .body.img { padding: 4px; }
   .shot { display: block; max-width: 100%; width: 100%; border-radius: 1px; cursor: zoom-in; }
   .prog { height: 2px; background: var(--line); margin-top: 6px; overflow: hidden; }
@@ -317,8 +321,8 @@
     <div id="log" class="log" aria-live="polite"></div>
     <div id="recbar" class="recbar hidden"><span class="dot" aria-hidden="true"></span> recording<span class="t" id="rec-time">0.0s</span></div>
     <form id="composer" class="composer" autocomplete="off">
-      <button id="btn-photo" class="iconbtn" type="button" title="Send a photo" aria-label="Send a photo">▤</button>
-      <button id="btn-mic" class="iconbtn" type="button" title="Voice note" aria-label="Record a voice note">●</button>
+      <button id="btn-photo" class="iconbtn" type="button" title="Send a photo" aria-label="Send a photo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.7l1.2-1.7h6.9L16.5 6h2A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.2" r="3.2"/></svg></button>
+      <button id="btn-mic" class="iconbtn" type="button" title="Voice note" aria-label="Record a voice note"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3"/><path d="M5.6 11.6a6.4 6.4 0 0 0 12.8 0M12 18v3.2"/></svg></button>
       <input id="draft" type="text" placeholder="message" enterkeyhint="send" aria-label="Message">
       <button class="btn primary send" type="submit">Send</button>
     </form>
@@ -527,7 +531,7 @@
   }
 
   function scrollLog() { var l = $('log'); l.scrollTop = l.scrollHeight; }
-  function bubble(kind, text, at) {
+  function bubble(kind, text, at, id) {
     var el = document.createElement('div');
     el.className = 'msg ' + kind;
     if (kind === 'sys') {
@@ -540,7 +544,11 @@
       var s = document.createElement('span');
       s.className = 'stamp';
       s.textContent = stamp(at);
+      var t = document.createElement('i');
+      t.className = 'tick';
+      s.appendChild(t);
       el.appendChild(s);
+      if (id) { el.dataset.id = id; out[id] = el; }
     }
     var log = $('log');
     log.appendChild(el);
@@ -561,9 +569,9 @@
   }
 
   // ── wire ────────────────────────────────────────────────────────────────
-  async function send(kind, extra) {
+  async function send(kind, extra, id) {
     if (!relay) return false;
-    var body = { v: 2, id: hex(8), from: me, kind: kind, ts: Date.now() };
+    var body = { v: 2, id: id || hex(8), from: me, kind: kind, ts: Date.now() };
     if (extra) for (var k in extra) body[k] = extra[k];
     var sealed;
     try { sealed = await seal(body); } catch (e) { return false; }
@@ -582,7 +590,10 @@
       case 'hi': paintStatus(); if (Date.now() - hiSent > 4000) send('hi'); return;
       case 'bye': paintStatus(); return;
       case 'msg':
-        if (data.text) { bubble('them', String(data.text).slice(0, 4000), data.ts); paintStatus(); }
+        if (data.text) { bubble('them', String(data.text).slice(0, 4000), data.ts, data.id); ackReceipt(data.id); paintStatus(); }
+        return;
+      case 'ack':
+        if (data.mid && out[data.mid]) setTick(out[data.mid], data.state);
         return;
       case 'media': onMediaStart(data); return;
       case 'chunk': onMediaChunk(data); return;
@@ -592,6 +603,40 @@
       case 'call-end': case 'call-busy': onRemoteEnd(data); return;
     }
   }
+
+  // receipts: a tick only ever says what the other device confirmed
+  var out = Object.create(null);
+  var deliveredIds = Object.create(null), seenIds = Object.create(null), pendingSeen = [];
+  var forceHidden = false;
+
+  function chatVisible() {
+    if (forceHidden) return false;
+    if (document.visibilityState && document.visibilityState !== 'visible') return false;
+    return !$('s-chat').classList.contains('hidden');
+  }
+  function setTick(el, state) {
+    if (!el) return;
+    var t = el.querySelector('.tick');
+    if (!t) return;
+    var cur = (t.className || '').replace('tick', '').trim();
+    if (cur === 'seen') return;
+    if (state === 'seen') { t.className = 'tick seen'; t.textContent = '\u2713\u2713'; t.title = 'seen on the other device'; }
+    else if (state === 'delivered') { t.className = 'tick delivered'; t.textContent = '\u2713\u2713'; t.title = 'arrived on the other device'; }
+    else { t.className = 'tick'; t.textContent = '\u2713'; t.title = 'sent to the relay'; }
+  }
+  function ackReceipt(id) {
+    if (!id) return;
+    if (!deliveredIds[id]) { deliveredIds[id] = 1; send('ack', { mid: id, state: 'delivered' }); }
+    if (chatVisible()) {
+      if (!seenIds[id]) { seenIds[id] = 1; send('ack', { mid: id, state: 'seen' }); }
+    } else if (pendingSeen.indexOf(id) < 0) pendingSeen.push(id);
+  }
+  function flushSeen() {
+    if (!chatVisible() || !relay) return;
+    var list = pendingSeen; pendingSeen = [];
+    list.forEach(function (id) { if (!seenIds[id]) { seenIds[id] = 1; send('ack', { mid: id, state: 'seen' }); } });
+  }
+  document.addEventListener('visibilitychange', flushSeen);
 
   function startSession(r, key) {
     room = r; keyBytes = key; keyCache = null;
@@ -607,7 +652,7 @@
   }
 
   // ── media: photos and voice notes, chunked through the same sealed pipe ─
-  function makeMediaBubble(side, meta) {
+  function makeMediaBubble(side, meta, id) {
     var el = document.createElement('div');
     el.className = 'msg ' + side;
     var body = document.createElement('div');
@@ -616,7 +661,11 @@
     var s = document.createElement('span');
     s.className = 'stamp';
     s.textContent = stamp(Date.now());
+    var t = document.createElement('i');
+    t.className = 'tick';
+    s.appendChild(t);
     el.appendChild(s);
+    if (id) { el.dataset.id = id; out[id] = el; }
     var prog = document.createElement('div');
     prog.className = 'prog';
     var bar = document.createElement('i');
@@ -629,11 +678,11 @@
   }
   function setProg(ui, frac) { if (ui && ui.bar) ui.bar.style.width = Math.round(frac * 100) + '%'; }
 
-  async function sendMedia(bytes, meta, ui) {
+  async function sendMedia(bytes, meta, ui, msgId) {
     if (!relay || relay.upCount() === 0) { fail('No relay is connected, so that did not send.'); return false; }
     var mid = hex(6);
     var n = Math.max(1, Math.ceil(bytes.length / CHUNK));
-    await send('media', { mid: mid, mtype: meta.mtype, total: bytes.length, n: n, w: meta.w || 0, h: meta.h || 0, dur: meta.dur || 0, mime: meta.mime || '' });
+    await send('media', { mid: mid, mtype: meta.mtype, total: bytes.length, n: n, w: meta.w || 0, h: meta.h || 0, dur: meta.dur || 0, mime: meta.mime || '' }, msgId);
     for (var i = 0; i < n; i++) {
       var slice = bytes.subarray(i * CHUNK, Math.min(bytes.length, (i + 1) * CHUNK));
       var ok = await send('chunk', { mid: mid, i: i, d: b64u(slice) });
@@ -668,6 +717,7 @@
     }
     var blob = new Blob([out], { type: t.meta.mtype === 'img' ? (t.meta.mime || 'image/jpeg') : (t.meta.mime || 'audio/wav') });
     renderMedia(t.ui, t.meta, blob);
+    ackReceipt(t.meta.id);
   }
   function renderMedia(ui, meta, blob) {
     var url = URL.createObjectURL(blob);
@@ -1021,10 +1071,11 @@
       bytes = new Uint8Array(await blob.arrayBuffer());
       meta = { mtype: 'aud', dur: (Date.now() - rec.t0) / 1000, mime: blob.type || 'audio/webm' };
     }
-    var ui = makeMediaBubble('me', {});
+    var vid = hex(8);
+    var ui = makeMediaBubble('me', {}, vid);
     setProg(ui, 0.02);
-    var ok = await sendMedia(bytes, meta, ui);
-    if (ok) renderMedia(ui, meta, new Blob([bytes], { type: meta.mime }));
+    var ok = await sendMedia(bytes, meta, ui, vid);
+    if (ok) { renderMedia(ui, meta, new Blob([bytes], { type: meta.mime })); setTick(ui.el, 'sent'); }
     else ui.el.remove();
   }
 
@@ -1034,12 +1085,13 @@
     this.value = '';
     if (!file) return;
     fail('');
-    var ui = makeMediaBubble('me', {});
+    var pid = hex(8);
+    var ui = makeMediaBubble('me', {}, pid);
     setProg(ui, 0.02);
     try {
       var res = await compressImage(file);
-      var ok = await sendMedia(res.bytes, { mtype: 'img', w: res.w, h: res.h, mime: res.mime }, ui);
-      if (ok) renderMedia(ui, { mtype: 'img' }, new Blob([res.bytes], { type: 'image/jpeg' }));
+      var ok = await sendMedia(res.bytes, { mtype: 'img', w: res.w, h: res.h, mime: res.mime }, ui, pid);
+      if (ok) { renderMedia(ui, { mtype: 'img' }, new Blob([res.bytes], { type: 'image/jpeg' })); setTick(ui.el, 'sent'); }
       else ui.el.remove();
     } catch (e) { ui.el.remove(); fail(String(e.message || e)); }
   });
@@ -1111,8 +1163,9 @@
     var text = input.value.trim();
     if (!text) return;
     input.value = '';
-    var sent = await send('msg', { text: text.slice(0, 4000) });
-    if (sent) { bubble('me', text.slice(0, 4000), Date.now()); fail(''); }
+    var cid = hex(8);
+    var sent = await send('msg', { text: text.slice(0, 4000) }, cid);
+    if (sent) { setTick(bubble('me', text.slice(0, 4000), Date.now(), cid), 'sent'); fail(''); }
     else { fail('No relay is connected, so that did not send. Try again in a moment.'); input.value = text; }
   });
 
@@ -1174,19 +1227,23 @@
       };
     },
     invite: function () { return inviteLink(); },
-    sendText: function (t) { return send('msg', { text: t }); },
+    sendText: function (t) { var id = hex(8); return send('msg', { text: t }, id).then(function (ok) { if (ok) setTick(bubble('me', t, Date.now(), id), 'sent'); return ok; }); },
+    ticks: function () { return Array.prototype.map.call(document.querySelectorAll('.msg.me'), function (m) { return ((m.querySelector('.body') || {}).textContent || '') + ' => ' + ((m.querySelector('.tick') || {}).textContent || 'none'); }); },
+    forceHidden: function (on) { forceHidden = !!on; if (!on) flushSeen(); },
     sendPhotoB64: async function (dataUrl) {
       var bytes = b64ToBytes(dataUrl);
-      var ui = makeMediaBubble('me', {});
-      var ok = await sendMedia(bytes, { mtype: 'img', mime: 'image/jpeg' }, ui);
-      if (ok) renderMedia(ui, { mtype: 'img' }, new Blob([bytes], { type: 'image/jpeg' }));
+      var id = hex(8);
+      var ui = makeMediaBubble('me', {}, id);
+      var ok = await sendMedia(bytes, { mtype: 'img', mime: 'image/jpeg' }, ui, id);
+      if (ok) { renderMedia(ui, { mtype: 'img' }, new Blob([bytes], { type: 'image/jpeg' })); setTick(ui.el, 'sent'); }
       return ok;
     },
     sendTone: async function (seconds) {
       var bytes = toneWav(seconds || 2);
-      var ui = makeMediaBubble('me', {});
-      var ok = await sendMedia(bytes, { mtype: 'aud', dur: seconds || 2, mime: 'audio/wav' }, ui);
-      if (ok) renderMedia(ui, { mtype: 'aud', dur: seconds || 2 }, new Blob([bytes], { type: 'audio/wav' }));
+      var id = hex(8);
+      var ui = makeMediaBubble('me', {}, id);
+      var ok = await sendMedia(bytes, { mtype: 'aud', dur: seconds || 2, mime: 'audio/wav' }, ui, id);
+      if (ok) { renderMedia(ui, { mtype: 'aud', dur: seconds || 2 }, new Blob([bytes], { type: 'audio/wav' })); setTick(ui.el, 'sent'); }
       return ok;
     },
     callAudio: function () { return startCall(false); },
