@@ -250,6 +250,16 @@
   .replybar-text { display: block; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .replybar-x { flex: none; width: 26px; height: 26px; border: 1px solid var(--line); background: transparent; color: var(--dim); border-radius: 2px; cursor: pointer; font-size: 10px; }
   .replybar-x:active { transform: scale(.94); }
+  .fp { color: var(--accent); letter-spacing: .12em; font-size: 11px; }
+  .rowitem { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 2px; margin-bottom: 8px; background: var(--panel-solid); cursor: pointer; text-align: left; width: 100%; font: inherit; color: inherit; }
+  .rowitem:hover { border-color: var(--accent-line); }
+  .rowitem:active { transform: scale(.995); }
+  .rowitem .who { flex: 1; min-width: 0; }
+  .rowitem .who b { display: block; font-size: 14px; font-weight: 600; }
+  .rowitem .who span { display: block; font-size: 10px; letter-spacing: .1em; color: var(--dim); text-transform: uppercase; margin-top: 2px; }
+  .rowitem .go { color: var(--dim); font-size: 12px; }
+  .req { border-left: 2px solid var(--peer-line); }
+  .empty { font-size: 11.5px; color: var(--dim); letter-spacing: .04em; padding: 2px 0 6px; }
   .err { border: 1px solid rgba(255,107,107,.35); background: rgba(255,107,107,.07); color: var(--bad); font-size: 12px; padding: 10px 12px; margin: 0 0 12px; border-radius: 2px; }
   .err:empty { display: none; }
   .scan { position: fixed; left: 0; right: 0; height: 140px; top: -160px; z-index: 0; pointer-events: none;
@@ -304,8 +314,11 @@
     <h2>Two devices. One sealed channel.</h2>
     <p class="muted">Make an invite here, open the link on the other device. Text, photos, voice, calls. <b>No install. No account. Nothing stored.</b></p>
     <div class="row">
-      <button id="btn-create" class="btn primary" type="button"><span class="icon">◈</span> Create invite</button>
-      <button id="btn-join" class="btn" type="button">Join with invite</button>
+      <button id="btn-account" class="btn primary" type="button"><span class="icon">◈</span> Sign in with a name</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="btn-create" class="btn" type="button">Create invite</button>
+      <button id="btn-join" class="btn ghost" type="button">Join with invite</button>
     </div>
   </section>
 
@@ -320,6 +333,36 @@
     </div>
     <p id="copy-note" class="note" aria-live="polite"></p>
     <button id="btn-open" class="btn wide" type="button">Open the channel</button>
+  </section>
+
+  <section id="s-auth" class="panel hidden">
+    <p class="tag">00 — identity</p>
+    <h2 id="auth-title">Make a name</h2>
+    <p class="muted" id="auth-note">A name is just a label on a key that lives in this browser. The password locks that key on this device only; nobody checks it, because there is nobody to check it.</p>
+    <input id="auth-name" class="code" placeholder="name, e.g. omaar" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <input id="auth-pass" class="code" type="password" placeholder="password" aria-label="Password" autocomplete="current-password">
+    <p id="auth-err" class="note bad"></p>
+    <div class="row">
+      <button id="btn-auth-go" class="btn primary" type="button">Create</button>
+      <button id="btn-auth-toggle" class="btn ghost" type="button">I already have a name</button>
+      <button id="btn-auth-invite" class="btn ghost" type="button">Use an invite link</button>
+    </div>
+  </section>
+
+  <section id="s-account" class="panel hidden">
+    <p class="tag">00 — identity</p>
+    <h2 id="acct-name">…</h2>
+    <p class="muted" style="margin-bottom:6px">fingerprint <span id="acct-fp" class="fp"></span></p>
+    <p class="muted" id="acct-note"></p>
+    <div class="row" style="margin-bottom:12px">
+      <input id="add-name" class="code" style="margin:0;flex:1;min-width:120px" placeholder="friend's name" aria-label="Friend username" autocapitalize="none" spellcheck="false">
+      <button id="btn-add" class="btn primary" type="button">Find</button>
+    </div>
+    <div id="found"></div>
+    <div id="requests"></div>
+    <h2 style="margin-top:16px">Friends</h2>
+    <div id="friends"></div>
+    <button id="btn-signout" class="btn small ghost" style="margin-top:16px" type="button">Sign out</button>
   </section>
 
   <section id="s-join" class="panel hidden">
@@ -337,6 +380,7 @@
     <div class="chat-head">
       <h2>Channel</h2>
       <div class="callbar">
+        <button id="btn-home" class="cbtn hidden" type="button" aria-label="Back to friends">&#8592;</button>
         <button id="btn-call" class="cbtn" type="button" aria-label="Voice call">☏ <span>call</span></button>
         <button id="btn-vcall" class="cbtn" type="button" aria-label="Video call">▣ <span>video</span></button>
       </div>
@@ -536,7 +580,7 @@
   var inbox = Object.create(null);   // media transfers in flight
 
   function show(id) {
-    ['s-home', 's-created', 's-join', 's-chat'].forEach(function (s) {
+    ['s-home', 's-created', 's-join', 's-chat', 's-auth', 's-account'].forEach(function (s) {
       var el = $(s); if (el) el.classList.toggle('hidden', s !== id);
     });
   }
@@ -688,9 +732,10 @@
   }
   document.addEventListener('visibilitychange', flushSeen);
 
-  function startSession(r, key) {
+  function startSession(r, key, root) {
     room = r; keyBytes = key; keyCache = null;
-    relay = new Relay(TOPIC + room, onWire, paintStatus);
+    if (relay) { relay.stop(); relay = null; }
+    relay = new Relay((root || TOPIC) + room, onWire, paintStatus);
     relay.start();
     show('s-chat');
     $('sub').textContent = 'channel // open';
@@ -904,6 +949,378 @@
     try { ctx.close(); } catch (e) {}
     return { bytes: wav, dur: buf.duration };
   }
+
+  // ── accounts: a name is a label on a key, and nothing more ──────────────
+  var NAME_ROOT = 'devicex/v3/name/';
+  var INBOX_ROOT = 'devicex/v3/in/';
+  var DM_ROOT = 'devicex/v3/dm/';
+  var STORE = 'dx-identity-v3';
+
+  var id = null;             // unlocked identity
+  var idKeys = null;         // imported CryptoKeys for this session
+  var sessionPass = null;
+  var inboxRelay = null;
+  var authMode = 'signup';
+
+  function hexOf(buf) { return Array.from(new Uint8Array(buf)).map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  async function sha256Hex(str) { return hexOf(await crypto.subtle.digest('SHA-256', utf8(str))); }
+  function groupFp(hex) { return (hex.slice(0, 16).match(/.{4}/g) || []).join(' '); }
+
+  async function pbkdf2(pass, salt) {
+    var base = await crypto.subtle.importKey('raw', utf8(pass), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: 150000, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function importEcdhPub(raw) { return crypto.subtle.importKey('raw', unb64u(raw), { name: 'ECDH', namedCurve: 'P-256' }, false, []); }
+  async function importEcdhPriv(pkcs8) { return crypto.subtle.importKey('pkcs8', unb64u(pkcs8), { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']); }
+  async function importEcdsaPriv(pkcs8) { return crypto.subtle.importKey('pkcs8', unb64u(pkcs8), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']); }
+  async function importEcdsaPub(raw) { return crypto.subtle.importKey('raw', unb64u(raw), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); }
+
+  async function sharedKeyWith(pubB64) {
+    var bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: await importEcdhPub(pubB64) }, idKeys.ecdhPriv, 256);
+    return new Uint8Array(bits);
+  }
+  async function sealWith(keyBytes2, obj) {
+    var k = await crypto.subtle.importKey('raw', keyBytes2, { name: 'AES-GCM' }, false, ['encrypt']);
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, utf8(JSON.stringify(obj)));
+    return b64u(cat(iv, new Uint8Array(ct)));
+  }
+  async function unsealWith(keyBytes2, b64) {
+    var k = await crypto.subtle.importKey('raw', keyBytes2, { name: 'AES-GCM' }, false, ['decrypt']);
+    var buf = unb64u(b64);
+    var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, k, buf.slice(12));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+
+  // one-shot publish (optionally retained) to any topic
+  function quickPublish(topic, text, retain) {
+    return new Promise(function (resolve) {
+      var done = false, links = BROKERS.map(function (url) {
+        var l = new Link(url, topic, {
+          onUp: function () { try { l.ws.send(packet(3, retain ? 1 : 0, cat(utf8Field(topic), utf8(text)))); if (!done) { done = true; resolve(true); } } catch (e) {} }
+        });
+        l.start();
+        return l;
+      });
+      setTimeout(function () { links.forEach(function (l) { l.stop(); }); if (!done) { done = true; resolve(false); } }, 6000);
+    });
+  }
+  // collect everything published on a topic for a few seconds
+  function collectTopic(topic, ms) {
+    return new Promise(function (resolve) {
+      var got = [], links = BROKERS.map(function (url) {
+        var l = new Link(url, topic, { onData: function (p) { got.push(p); } });
+        l.start();
+        return l;
+      });
+      setTimeout(function () {
+        links.forEach(function (l) { l.stop(); });
+        var seenTxt = Object.create(null), out = [];
+        got.forEach(function (t) { if (!seenTxt[t]) { seenTxt[t] = 1; out.push(t); } });
+        resolve(out);
+      }, ms);
+    });
+  }
+
+  // ── identity lifecycle ─────────────────────────────────────────────────
+  async function newIdentity(name) {
+    var ecdh = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    var ecdsa = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    return {
+      v: 3, name: name,
+      ecdhPub: b64u(new Uint8Array(await crypto.subtle.exportKey('raw', ecdh.publicKey))),
+      ecdhPriv: b64u(new Uint8Array(await crypto.subtle.exportKey('pkcs8', ecdh.privateKey))),
+      ecdsaPub: b64u(new Uint8Array(await crypto.subtle.exportKey('raw', ecdsa.publicKey))),
+      ecdsaPriv: b64u(new Uint8Array(await crypto.subtle.exportKey('pkcs8', ecdsa.privateKey))),
+      friends: [], requests: [], ts: Date.now()
+    };
+  }
+  async function loadKeys(it) {
+    return { ecdhPriv: await importEcdhPriv(it.ecdhPriv), ecdsaPriv: await importEcdsaPriv(it.ecdsaPriv) };
+  }
+  async function saveIdentity(it, pass) {
+    var salt = crypto.getRandomValues(new Uint8Array(16));
+    var k = await pbkdf2(pass, salt);
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, utf8(JSON.stringify(it)));
+    try { localStorage.setItem(STORE, JSON.stringify({ salt: b64u(salt), iv: b64u(iv), ct: b64u(new Uint8Array(ct)) })); } catch (e) {}
+  }
+  function hasStoredIdentity() { try { return !!localStorage.getItem(STORE); } catch (e) { return false; } }
+  async function unlockIdentity(pass) {
+    var raw = localStorage.getItem(STORE);
+    if (!raw) throw new Error('no name saved on this device');
+    var box = JSON.parse(raw);
+    var k = await pbkdf2(pass, unb64u(box.salt));
+    var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64u(box.iv) }, k, unb64u(box.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  async function fingerprintOf(it) { return groupFp(await sha256Hex(it.ecdhPub + it.ecdsaPub)); }
+
+  async function makeClaim(it) {
+    var payload = { u: it.name, e: it.ecdhPub, s: it.ecdsaPub, t: Date.now() };
+    var sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, idKeys.ecdsaPriv, utf8(JSON.stringify(payload)));
+    return JSON.stringify({ v: 3, u: payload.u, e: payload.e, s: payload.s, t: payload.t, sig: b64u(new Uint8Array(sig)) });
+  }
+  async function verifyClaim(c) {
+    try {
+      var payload = { u: c.u, e: c.e, s: c.s, t: c.t };
+      var ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await importEcdsaPub(c.s), unb64u(c.sig), utf8(JSON.stringify(payload)));
+      return !!ok;
+    } catch (e) { return false; }
+  }
+  function normName(n) { return String(n || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 24); }
+
+  // ── inbox, friends and direct rooms ────────────────────────────────────
+  async function inboxTopicOf(pubB64) { return INBOX_ROOT + (await sha256Hex(pubB64)).slice(0, 20); }
+
+  async function sendToInbox(toPub, obj) {
+    var key = await sharedKeyWith(toPub);
+    var env = JSON.stringify({ f: id.ecdhPub, d: await sealWith(key, obj) });
+    return quickPublish(await inboxTopicOf(toPub), env, false);
+  }
+
+  async function startInbox() {
+    if (inboxRelay) inboxRelay.stop();
+    var topic = await inboxTopicOf(id.ecdhPub);
+    inboxRelay = new Relay(topic, onInbox, function () {});
+    inboxRelay.start();
+  }
+
+  async function onInbox(payload) {
+    var env;
+    try { env = JSON.parse(payload); } catch (e) { return; }
+    if (!env || !env.f || !env.d) return;
+    var msg;
+    try { msg = await unsealWith(await sharedKeyWith(env.f), env.d); } catch (e) { return; }
+    if (!msg || !msg.kind) return;
+    if (msg.kind === 'friend-request') {
+      var fp = groupFp(await sha256Hex(env.f + (msg.s || '')));
+      if (!id.requests.some(function (r) { return r.pub === env.f; }) && !id.friends.some(function (f) { return f.pub === env.f; })) {
+        id.requests.push({ name: normName(msg.name), pub: env.f, s: msg.s || '', fp: fp, ts: msg.ts || Date.now() });
+        await saveIdentity(id, sessionPass);
+        renderAccount();
+        bubbleSys('friend request from ' + normName(msg.name));
+      }
+    } else if (msg.kind === 'friend-accept') {
+      var fp2 = groupFp(await sha256Hex(env.f + (msg.s || '')));
+      if (!id.friends.some(function (f) { return f.pub === env.f; })) {
+        id.friends.push({ name: normName(msg.name), pub: env.f, s: msg.s || '', fp: fp2, ts: Date.now() });
+        id.requests = id.requests.filter(function (r) { return r.pub !== env.f; });
+        await saveIdentity(id, sessionPass);
+        renderAccount();
+      }
+    }
+  }
+
+  function bubbleSys(t) { if (!$('s-chat').classList.contains('hidden')) bubble('sys', t); }
+
+  async function addFriendFromClaim(claim) {
+    var fp = groupFp(await sha256Hex(claim.e + claim.s));
+    var already = id.friends.some(function (f) { return f.pub === claim.e; });
+    if (already) { fail(''); $('found').innerHTML = '<p class="empty">already in your friends</p>'; return; }
+    await sendToInbox(claim.e, { kind: 'friend-request', name: id.name, s: id.ecdsaPub, ts: Date.now() });
+    id.friends.push({ name: claim.u, pub: claim.e, s: claim.s, fp: fp, ts: Date.now(), pending: true });
+    await saveIdentity(id, sessionPass);
+    renderAccount();
+    $('found').innerHTML = '<p class="empty">request sent to ' + claim.u + ' — they have to accept it</p>';
+  }
+
+  async function acceptRequest(req) {
+    id.requests = id.requests.filter(function (r) { return r.pub !== req.pub; });
+    if (!id.friends.some(function (f) { return f.pub === req.pub; })) {
+      id.friends.push({ name: req.name, pub: req.pub, s: req.s, fp: req.fp, ts: Date.now() });
+    }
+    await saveIdentity(id, sessionPass);
+    await sendToInbox(req.pub, { kind: 'friend-accept', name: id.name, s: id.ecdsaPub });
+    renderAccount();
+  }
+
+  function renderAccount() {
+    if (!id) return;
+    $('acct-name').textContent = id.name;
+    $('acct-fp').textContent = '';
+    fingerprintOf(id).then(function (fp) { $('acct-fp').textContent = fp; });
+    $('acct-note').textContent = 'Anyone can publish any name on the public relays, so a name is a claim, not a proof. Compare the fingerprint above in person if it matters.';
+
+    var req = $('requests');
+    req.innerHTML = '';
+    if (id.requests.length) {
+      var h = document.createElement('p');
+      h.className = 'tag'; h.style.marginTop = '10px'; h.textContent = 'requests';
+      req.appendChild(h);
+      id.requests.forEach(function (r) {
+        var row = document.createElement('div');
+        row.className = 'rowitem req';
+        var who = document.createElement('div');
+        who.className = 'who';
+        var b = document.createElement('b'); b.textContent = r.name || 'unknown';
+        var s = document.createElement('span'); s.textContent = r.fp;
+        who.appendChild(b); who.appendChild(s);
+        var acc = document.createElement('button');
+        acc.className = 'btn small primary'; acc.type = 'button'; acc.textContent = 'Accept';
+        acc.addEventListener('click', function (e) { e.stopPropagation(); acceptRequest(r); });
+        row.appendChild(who); row.appendChild(acc);
+        req.appendChild(row);
+      });
+    }
+
+    var fr = $('friends');
+    fr.innerHTML = '';
+    if (!id.friends.length) {
+      var e = document.createElement('p');
+      e.className = 'empty';
+      e.textContent = 'no friends yet — find someone by name above';
+      fr.appendChild(e);
+    }
+    id.friends.forEach(function (f) {
+      var row = document.createElement('button');
+      row.className = 'rowitem'; row.type = 'button';
+      var who = document.createElement('div');
+      who.className = 'who';
+      var b = document.createElement('b'); b.textContent = f.name;
+      var s = document.createElement('span'); s.textContent = f.fp + (f.pending ? ' · waiting for them' : '');
+      who.appendChild(b); who.appendChild(s);
+      var go = document.createElement('span'); go.className = 'go'; go.textContent = '→';
+      row.appendChild(who); row.appendChild(go);
+      row.addEventListener('click', function () { openFriend(f); });
+      fr.appendChild(row);
+    });
+  }
+
+  async function openFriend(f) {
+    fail('');
+    if (!idKeys) { fail('sign in first'); return; }
+    var key = await sharedKeyWith(f.pub);
+    var room = (await sha256Hex([id.ecdhPub, f.pub].sort().join('|'))).slice(0, 20);
+    $('btn-home').classList.remove('hidden');
+    startSession(room, key, DM_ROOT);
+    bubble('sys', 'direct channel with ' + f.name + ' — sealed to their key');
+  }
+
+  async function doSignUp() {
+    var name = normName($('auth-name').value);
+    var pass = $('auth-pass').value;
+    $('auth-err').textContent = '';
+    if (name.length < 3) { $('auth-err').textContent = 'pick a name of at least 3 letters'; return; }
+    if (pass.length < 6) { $('auth-err').textContent = 'use a password of at least 6 characters'; return; }
+    $('btn-auth-go').disabled = true;
+    try {
+      var claims = await collectTopic(NAME_ROOT + name, 2500);
+      var others = [];
+      for (var i = 0; i < claims.length; i++) {
+        try { var c = JSON.parse(claims[i]); if (c && c.e && c.u === name) others.push(c); } catch (e) {}
+      }
+      id = await newIdentity(name);
+      idKeys = await loadKeys(id);
+      sessionPass = pass;
+      await saveIdentity(id, pass);
+      await quickPublish(NAME_ROOT + name, await makeClaim(id), true);
+      await startInbox();
+      show('s-account');
+      $('sub').textContent = 'name // ' + id.name;
+      renderAccount();
+      if (others.length) {
+        $('acct-note').textContent = 'Heads up: ' + others.length + ' other key' + (others.length > 1 ? 's' : '') + ' already answer to this name. A name is first-come but never owned — anyone can claim it too, so friends should compare fingerprints.';
+      }
+    } catch (e) {
+      $('auth-err').textContent = 'could not make that name: ' + (e.message || e);
+    } finally { $('btn-auth-go').disabled = false; }
+  }
+
+  async function doSignIn() {
+    var pass = $('auth-pass').value;
+    $('auth-err').textContent = '';
+    $('btn-auth-go').disabled = true;
+    try {
+      id = await unlockIdentity(pass);
+      idKeys = await loadKeys(id);
+      sessionPass = pass;
+      await quickPublish(NAME_ROOT + id.name, await makeClaim(id), true);
+      await startInbox();
+      show('s-account');
+      $('sub').textContent = 'name // ' + id.name;
+      renderAccount();
+    } catch (e) {
+      id = null; idKeys = null;
+      $('auth-err').textContent = 'that password did not unlock the name saved here.';
+    } finally { $('btn-auth-go').disabled = false; }
+  }
+
+  function setAuthMode(m) {
+    authMode = m;
+    $('auth-title').textContent = m === 'signup' ? 'Make a name' : 'Sign in';
+    $('btn-auth-go').textContent = m === 'signup' ? 'Create' : 'Sign in';
+    $('btn-auth-toggle').textContent = m === 'signup' ? 'I already have a name' : 'Make a new name';
+    $('auth-name').classList.toggle('hidden', m !== 'signup');
+    $('auth-err').textContent = '';
+  }
+
+  $('btn-account').addEventListener('click', function () {
+    fail('');
+    setAuthMode(hasStoredIdentity() ? 'signin' : 'signup');
+    show('s-auth');
+  });
+  $('btn-auth-toggle').addEventListener('click', function () { setAuthMode(authMode === 'signup' ? 'signin' : 'signup'); });
+  $('btn-auth-invite').addEventListener('click', function () { show('s-home'); });
+  $('btn-auth-go').addEventListener('click', function () { if (authMode === 'signup') doSignUp(); else doSignIn(); });
+  $('auth-pass').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (authMode === 'signup') doSignUp(); else doSignIn(); } });
+
+  $('btn-signout').addEventListener('click', function () {
+    if (inboxRelay) { inboxRelay.stop(); inboxRelay = null; }
+    if (relay) { relay.stop(); relay = null; }
+    id = null; idKeys = null; sessionPass = null;
+    $('auth-pass').value = '';
+    setAuthMode('signin');
+    $('sub').textContent = 'channel // sealed';
+    show('s-auth');
+  });
+
+  $('btn-add').addEventListener('click', async function () {
+    var name = normName($('add-name').value);
+    var out = $('found');
+    out.innerHTML = '';
+    if (!name) return;
+    out.innerHTML = '<p class="empty">looking for ' + name + '…</p>';
+    var claims = await collectTopic(NAME_ROOT + name, 3000);
+    var seen = Object.create(null), found = [];
+    for (var i = 0; i < claims.length; i++) {
+      var c = null;
+      try { c = JSON.parse(claims[i]); } catch (e) { continue; }
+      if (!c || !c.e || !c.u || c.u !== name || seen[c.e]) continue;
+      seen[c.e] = 1;
+      c.verified = await verifyClaim(c);
+      found.push(c);
+    }
+    out.innerHTML = '';
+    if (!found.length) {
+      out.innerHTML = '<p class="empty">nobody is answering to that name right now. the name is only on the relays while they are signed in, unless someone else claimed it first.</p>';
+      return;
+    }
+    if (found.length > 1) {
+      var warn = document.createElement('p');
+      warn.className = 'empty';
+      warn.textContent = found.length + ' different keys answer to "' + name + '". There is no owner to ask, so pick the fingerprint your friend tells you.';
+      out.appendChild(warn);
+    }
+    for (var j = 0; j < found.length; j++) {
+      (function (c) {
+        var row = document.createElement('div');
+        row.className = 'rowitem';
+        var who = document.createElement('div');
+        who.className = 'who';
+        var b = document.createElement('b'); b.textContent = c.u;
+        var s = document.createElement('span');
+        sha256Hex(c.e + c.s).then(function (h) { s.textContent = groupFp(h) + (c.verified ? ' · signed' : ' · signature did not check out'); });
+        who.appendChild(b); who.appendChild(s);
+        var add = document.createElement('button');
+        add.className = 'btn small primary'; add.type = 'button'; add.textContent = 'Add';
+        add.addEventListener('click', function (e) { e.stopPropagation(); addFriendFromClaim(c); });
+        row.appendChild(who); row.appendChild(add);
+        out.appendChild(row);
+      })(found[j]);
+    }
+  });
 
   // ── calls: WebRTC, signalled through the sealed channel ─────────────────
   var call = { pc: null, local: null, video: false, incoming: false, pendingOffer: null, pendingIce: [], timer: null, t0: 0, muted: false, camOff: false, active: false };
@@ -1298,6 +1715,17 @@
   $('btn-hang').addEventListener('click', function () { endCall(true); });
   $('lightbox').addEventListener('click', function () { $('lightbox').classList.add('hidden'); $('lightbox-img').src = ''; });
 
+  $('btn-home').addEventListener('click', function () {
+    send('bye');
+    if (relay) { relay.stop(); relay = null; }
+    peer = null; room = null; keyBytes = null; keyCache = null;
+    $('log').innerHTML = ''; msgs = 0;
+    $('btn-home').classList.add('hidden');
+    clearReply();
+    show('s-account');
+    renderAccount();
+  });
+
   $('btn-leave').addEventListener('click', function () {
     send('bye');
     if (call.active) endCall(true);
@@ -1333,7 +1761,7 @@
   window.__dx = {
     state: function () {
       return {
-        screen: ['s-home', 's-created', 's-join', 's-chat'].filter(function (s) { return !$(s).classList.contains('hidden'); })[0],
+        screen: ['s-home', 's-created', 's-join', 's-chat', 's-auth', 's-account'].filter(function (s) { return !$(s).classList.contains('hidden'); })[0],
         relaysUp: relay ? relay.upCount() : 0,
         peerOnline: !!(peer && Date.now() - peerSeen < 45000),
         messages: Array.prototype.map.call(document.querySelectorAll('.msg'), function (m) {
@@ -1352,6 +1780,8 @@
     replyState: function () { return { bar: !$('replybar').classList.contains('hidden'), text: $('replybar-text').textContent, target: replyTo && replyTo.id, kind: replyTo && replyTo.k }; },
     sendReply: function (t) { var d = document.getElementById('draft'); d.value = t; document.getElementById('composer').dispatchEvent(new Event('submit', { cancelable: true })); },
     typeIn: function (t) { var d = document.getElementById('draft'); d.value = t; d.dispatchEvent(new Event('input')); },
+    account: function () { return id ? { name: id.name, friends: id.friends.map(function (f) { return f.name; }), requests: id.requests.length, screen: __dx.state().screen } : null; },
+    unlock: function () { return hasStoredIdentity(); },
     statusText: function () { return document.getElementById('status-text').textContent; },
     quotes: function () { return Array.prototype.map.call(document.querySelectorAll('.quote'), function (q) { return q.textContent; }); },
     sendPhotoB64: async function (dataUrl) {
