@@ -340,6 +340,7 @@
     <h2 id="auth-title">Make a name</h2>
     <p class="muted" id="auth-note">A name is a label on a key pair made in this browser. Your password encrypts that key here and is never sent anywhere, so nobody can check it for you. Anyone can claim any name on the public relays, so a name is a claim, not proof: compare fingerprints with friends.</p>
     <input id="auth-name" class="code" placeholder="name, e.g. omaar" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <p id="auth-namehint" class="note hidden" style="margin:-4px 0 10px">A name only exists on the device where it was made. If this browser has never seen it, there is no key here to sign in with.</p>
     <input id="auth-pass" class="code" type="password" placeholder="password" aria-label="Password" autocomplete="current-password">
     <p id="auth-err" class="note bad"></p>
     <div class="row">
@@ -386,6 +387,7 @@
       </div>
     </div>
     <p class="status" style="margin-bottom:10px"><span id="dot" class="dot" aria-hidden="true"></span><span id="status-text">linking</span></p>
+    <p id="chat-warn" class="err hidden" style="margin:0 0 10px"></p>
     <div id="log" class="log" aria-live="polite"></div>
     <div id="replybar" class="replybar hidden">
       <div class="replybar-copy"><span class="replybar-label">replying to</span><span id="replybar-text" class="replybar-text"></span></div>
@@ -1041,17 +1043,37 @@
   async function loadKeys(it) {
     return { ecdhPriv: await importEcdhPriv(it.ecdhPriv), ecdsaPriv: await importEcdsaPriv(it.ecdsaPriv) };
   }
+  function storeKey(name) { return name ? STORE + ':' + normName(name) : STORE; }
   async function saveIdentity(it, pass) {
     var salt = crypto.getRandomValues(new Uint8Array(16));
     var k = await pbkdf2(pass, salt);
     var iv = crypto.getRandomValues(new Uint8Array(12));
     var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, utf8(JSON.stringify(it)));
-    try { localStorage.setItem(STORE, JSON.stringify({ salt: b64u(salt), iv: b64u(iv), ct: b64u(new Uint8Array(ct)) })); } catch (e) {}
+    try {
+      localStorage.setItem(storeKey(it.name), JSON.stringify({ salt: b64u(salt), iv: b64u(iv), ct: b64u(new Uint8Array(ct)) }));
+      localStorage.setItem(STORE + ':last', it.name);
+    } catch (e) {}
   }
-  function hasStoredIdentity() { try { return !!localStorage.getItem(STORE); } catch (e) { return false; } }
-  async function unlockIdentity(pass) {
-    var raw = localStorage.getItem(STORE);
-    if (!raw) throw new Error('no name saved on this device');
+  function storedNames() {
+    var out = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(STORE + ':') === 0 && k !== STORE + ':last') out.push(k.slice((STORE + ':').length));
+      }
+    } catch (e) {}
+    return out;
+  }
+  function lastStoredName() { try { return localStorage.getItem(STORE + ':last') || storedNames()[0] || ''; } catch (e) { return ''; } }
+  function hasStoredIdentity(name) {
+    try {
+      if (name) return !!localStorage.getItem(storeKey(name));
+      return storedNames().length > 0 || !!localStorage.getItem(STORE);
+    } catch (e) { return false; }
+  }
+  async function unlockIdentity(name, pass) {
+    var raw = localStorage.getItem(storeKey(name)) || (!name ? localStorage.getItem(STORE) : null);
+    if (!raw) throw new Error('no key for that name on this device');
     var box = JSON.parse(raw);
     var k = await pbkdf2(pass, unb64u(box.salt));
     var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64u(box.iv) }, k, unb64u(box.ct));
@@ -1070,6 +1092,11 @@
       var ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await importEcdsaPub(c.s), unb64u(c.sig), utf8(JSON.stringify(payload)));
       return !!ok;
     } catch (e) { return false; }
+  }
+  async function claimTopicKey(it) { return (await sha256Hex(it.ecdhPub + it.ecdsaPub)).slice(0, 24); }
+  async function publishClaim(it) {
+    var key = await claimTopicKey(it);
+    return quickPublish(NAME_ROOT + it.name + '/' + key, await makeClaim(it), true);
   }
   function normName(n) { return String(n || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 24); }
 
@@ -1121,6 +1148,11 @@
     var fp = groupFp(await sha256Hex(claim.e + claim.s));
     var already = id.friends.some(function (f) { return f.pub === claim.e; });
     if (already) { fail(''); $('found').innerHTML = '<p class="empty">already in your friends</p>'; return; }
+    var sameName = id.friends.filter(function (f) { return f.name === claim.u; });
+    if (sameName.length) {
+      var ok = window.confirm('"' + claim.u + '" is already a friend with fingerprint ' + sameName[0].fp + '.\n\nThis is a DIFFERENT key (' + fp + ') using the same name. Adding it creates a second entry and does not touch the first. Continue?');
+      if (!ok) return;
+    }
     await sendToInbox(claim.e, { kind: 'friend-request', name: id.name, s: id.ecdsaPub, ts: Date.now() });
     id.friends.push({ name: claim.u, pub: claim.e, s: claim.s, fp: fp, ts: Date.now(), pending: true });
     await saveIdentity(id, sessionPass);
@@ -1136,6 +1168,32 @@
     await saveIdentity(id, sessionPass);
     await sendToInbox(req.pub, { kind: 'friend-accept', name: id.name, s: id.ecdsaPub });
     renderAccount();
+  }
+
+  var verifying = false;
+  async function verifyFriends() {
+    if (verifying || !id || !id.friends.length) return;
+    verifying = true;
+    try {
+      var results = await Promise.all(id.friends.map(function (f) {
+        return collectTopic(NAME_ROOT + f.name + '/+', 2600).then(function (claims) {
+          var squatters = 0;
+          claims.forEach(function (raw) {
+            try { var c = JSON.parse(raw); if (c && c.e && c.u === f.name && c.e !== f.pub) squatters++; } catch (e) {}
+          });
+          return { f: f, squatters: squatters };
+        });
+      }));
+      var changed = false;
+      results.forEach(function (r) {
+        var was = !!r.f.squatted;
+        r.f.squatted = r.squatters > 0;
+        r.f.squatters = r.squatters;
+        if (was !== r.f.squatted) changed = true;
+      });
+      if (changed) await saveIdentity(id, sessionPass);
+      renderAccount();
+    } catch (e) {} finally { verifying = false; }
   }
 
   function renderAccount() {
@@ -1175,13 +1233,22 @@
       e.textContent = 'no friends yet — find someone by name above';
       fr.appendChild(e);
     }
+    setTimeout(function () { verifyFriends(); }, 300);
     id.friends.forEach(function (f) {
       var row = document.createElement('button');
       row.className = 'rowitem'; row.type = 'button';
       var who = document.createElement('div');
       who.className = 'who';
       var b = document.createElement('b'); b.textContent = f.name;
-      var s = document.createElement('span'); s.textContent = f.fp + (f.pending ? ' · waiting for them' : '');
+      var s = document.createElement('span');
+      s.textContent = f.fp + (f.pending ? ' · waiting for them' : '');
+      if (f.squatted) {
+        var bad = document.createElement('span');
+        bad.textContent = 'name also claimed by another key — not swapped';
+        bad.style.color = 'var(--bad)';
+        bad.style.marginTop = '3px';
+        s.appendChild(bad);
+      }
       who.appendChild(b); who.appendChild(s);
       var go = document.createElement('span'); go.className = 'go'; go.textContent = '→';
       row.appendChild(who); row.appendChild(go);
@@ -1194,10 +1261,15 @@
     fail('');
     if (!idKeys) { fail('sign in first'); return; }
     var key = await sharedKeyWith(f.pub);
-    var room = (await sha256Hex([id.ecdhPub, f.pub].sort().join('|'))).slice(0, 20);
+    var room = (await sha256Hex(b64u(key))).slice(0, 20);
     $('btn-home').classList.remove('hidden');
     startSession(room, key, DM_ROOT);
     bubble('sys', 'direct channel with ' + f.name + ' — sealed to their key');
+    var warn = $('chat-warn');
+    if (f.squatted) {
+      warn.textContent = 'Another key also answers to "' + f.name + '" on the public relays. This channel stays locked to the key you added (' + f.fp + '); nothing has been swapped.';
+      warn.classList.remove('hidden');
+    } else { warn.textContent = ''; warn.classList.add('hidden'); }
   }
 
   async function doSignUp() {
@@ -1208,44 +1280,52 @@
     if (pass.length < 6) { $('auth-err').textContent = 'use a password of at least 6 characters'; return; }
     $('btn-auth-go').disabled = true;
     try {
-      var claims = await collectTopic(NAME_ROOT + name, 2500);
+      var claims = await collectTopic(NAME_ROOT + name + "/+", 3000);
       var others = [];
       for (var i = 0; i < claims.length; i++) {
         try { var c = JSON.parse(claims[i]); if (c && c.e && c.u === name) others.push(c); } catch (e) {}
+      }
+      if (others.length) {
+        $('auth-err').textContent = 'username already claimed. "' + name + '" already answers to a key on the public relays, so this page will not make a second one. Pick another name.';
+        return;
       }
       id = await newIdentity(name);
       idKeys = await loadKeys(id);
       sessionPass = pass;
       await saveIdentity(id, pass);
-      await quickPublish(NAME_ROOT + name, await makeClaim(id), true);
+      await publishClaim(id);
       await startInbox();
       show('s-account');
       $('sub').textContent = 'name // ' + id.name;
       renderAccount();
-      if (others.length) {
-        $('acct-note').textContent = 'Heads up: ' + others.length + ' other key' + (others.length > 1 ? 's' : '') + ' already answer to this name. A name is first-come but never owned — anyone can claim it too, so friends should compare fingerprints.';
-      }
+
     } catch (e) {
       $('auth-err').textContent = 'could not make that name: ' + (e.message || e);
     } finally { $('btn-auth-go').disabled = false; }
   }
 
   async function doSignIn() {
+    var name = normName($('auth-name').value) || lastStoredName();
     var pass = $('auth-pass').value;
     $('auth-err').textContent = '';
+    if (!name) { $('auth-err').textContent = 'type the name you made on this browser.'; return; }
+    if (!hasStoredIdentity(name)) {
+      $('auth-err').textContent = 'this browser has no key for "' + name + '". A name only works on the device where it was made: the key is never uploaded, so there is nothing here to sign into.';
+      return;
+    }
     $('btn-auth-go').disabled = true;
     try {
-      id = await unlockIdentity(pass);
+      id = await unlockIdentity(name, pass);
       idKeys = await loadKeys(id);
       sessionPass = pass;
-      await quickPublish(NAME_ROOT + id.name, await makeClaim(id), true);
+      await publishClaim(id);
       await startInbox();
       show('s-account');
       $('sub').textContent = 'name // ' + id.name;
       renderAccount();
     } catch (e) {
       id = null; idKeys = null;
-      $('auth-err').textContent = 'that password did not unlock the name saved here.';
+      $('auth-err').textContent = 'that password did not unlock "' + name + '" on this browser.';
     } finally { $('btn-auth-go').disabled = false; }
   }
 
@@ -1254,7 +1334,10 @@
     $('auth-title').textContent = m === 'signup' ? 'Make a name' : 'Sign in';
     $('btn-auth-go').textContent = m === 'signup' ? 'Create' : 'Sign in';
     $('btn-auth-toggle').textContent = m === 'signup' ? 'I already have a name' : 'Make a new name';
-    $('auth-name').classList.toggle('hidden', m !== 'signup');
+    $('auth-name').classList.remove('hidden');
+    $('auth-name').placeholder = m === 'signup' ? 'name, e.g. omaar' : 'your name, e.g. omaar';
+    if (m === 'signin' && !$('auth-name').value) $('auth-name').value = lastStoredName();
+    $('auth-namehint').classList.toggle('hidden', m !== 'signin');
     $('auth-err').textContent = '';
   }
 
@@ -1284,7 +1367,7 @@
     out.innerHTML = '';
     if (!name) return;
     out.innerHTML = '<p class="empty">looking for ' + name + '…</p>';
-    var claims = await collectTopic(NAME_ROOT + name, 3000);
+    var claims = await collectTopic(NAME_ROOT + name + "/+", 3200);
     var seen = Object.create(null), found = [];
     for (var i = 0; i < claims.length; i++) {
       var c = null;
@@ -1312,6 +1395,13 @@
         var who = document.createElement('div');
         who.className = 'who';
         var b = document.createElement('b'); b.textContent = c.u;
+        if (id.friends.some(function (f) { return f.name === c.u && f.pub !== c.e; })) {
+          var dup = document.createElement('span');
+          dup.className = 'empty';
+          dup.style.color = 'var(--warn)';
+          dup.textContent = 'another key already uses this name in your friends';
+          who.appendChild(dup);
+        }
         var s = document.createElement('span');
         sha256Hex(c.e + c.s).then(function (h) { s.textContent = groupFp(h) + (c.verified ? ' · signed' : ' · signature did not check out'); });
         who.appendChild(b); who.appendChild(s);
@@ -1782,6 +1872,15 @@
     replyState: function () { return { bar: !$('replybar').classList.contains('hidden'), text: $('replybar-text').textContent, target: replyTo && replyTo.id, kind: replyTo && replyTo.k }; },
     sendReply: function (t) { var d = document.getElementById('draft'); d.value = t; document.getElementById('composer').dispatchEvent(new Event('submit', { cancelable: true })); },
     typeIn: function (t) { var d = document.getElementById('draft'); d.value = t; d.dispatchEvent(new Event('input')); },
+    forceClaim: async function (name) {
+      var fake = await newIdentity(normName(name));
+      var key = (await sha256Hex(fake.ecdhPub + fake.ecdsaPub)).slice(0, 24);
+      var t = Date.now();
+      var sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, await importEcdsaPriv(fake.ecdsaPriv), utf8(JSON.stringify({ u: fake.name, e: fake.ecdhPub, s: fake.ecdsaPub, t: t })));
+      var claim = JSON.stringify({ v: 3, u: fake.name, e: fake.ecdhPub, s: fake.ecdsaPub, t: t, sig: b64u(new Uint8Array(sig)) });
+      await quickPublish(NAME_ROOT + fake.name + '/' + key, claim, true);
+      return { fp: groupFp(await sha256Hex(fake.ecdhPub + fake.ecdsaPub)), pub: fake.ecdhPub };
+    },
     account: function () { return id ? { name: id.name, friends: id.friends.map(function (f) { return f.name; }), requests: id.requests.length, screen: __dx.state().screen } : null; },
     unlock: function () { return hasStoredIdentity(); },
     statusText: function () { return document.getElementById('status-text').textContent; },
